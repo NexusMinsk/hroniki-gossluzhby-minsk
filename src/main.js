@@ -49,7 +49,6 @@ const state = {
   quizFirst: true,
   quizPicked: null,
   fixed: [],
-  repairOrder: [],
   home: null,
   cave: false,
   quizOptions: [],
@@ -108,7 +107,8 @@ function paintMute() {
 function setMood(mood, seconds = 0) {
   state.mood = mood
   state.moodTimer = seconds
-  ui.portrait.className = `portrait costume-${state.epoch + 1} mood-${mood}`
+  const costume = state.cave ? 4 : state.epoch + 1
+  ui.portrait.className = `portrait costume-${costume} mood-${mood}`
 }
 
 function applyEpoch(index) {
@@ -153,9 +153,8 @@ function statusFor() {
   if (state.phase === 'quiz') return 'Мини-дело. Выберите ответ.'
   if (state.phase === 'remote') return 'Найден пульт времени.'
   if (state.phase === 'chain') return 'Соберите цепочку профессии.'
-  if (state.phase === 'repair') return 'Починка пульта. Узлы строго по порядку.'
-  if (state.phase === 'choose') return 'Выберите, в какой эпохе остаться.'
-  if (state.phase === 'stay') return `Минск, ${state.home?.year}. Кажется, получилось.`
+  if (state.phase === 'repair') return 'Починка пульта. Нажимайте подсвеченный узел.'
+  if (state.phase === 'choose') return 'Три эпохи. Выберите, где жить.'
   if (state.phase === 'cave') return 'Пещера. Пульт отправил Адама до всяких кодексов.'
   return 'Карточка эволюции юриста.'
 }
@@ -177,7 +176,7 @@ function docMarkup(epoch) {
 }
 
 function markMarkup(epoch) {
-  if (state.phase !== 'seal' && !state.stamped) return ''
+  if (!state.stamped) return ''
   const kind = epoch.work.kind
   const label = kind === 'ink' ? 'АН' : kind === 'type' ? 'ЮРКОНС' : 'ЭЦП'
   return `<div class="mark kind-${kind} ${state.stamped ? 'show' : ''}"><span>${label}</span></div>`
@@ -198,8 +197,6 @@ function view(epoch) {
   if (state.phase === 'remote') return remoteView(epoch)
   if (state.phase === 'chain') return chainView(epoch)
   if (state.phase === 'repair') return repairView()
-  if (state.phase === 'choose') return chooseView()
-  if (state.phase === 'stay') return stayView()
   if (state.phase === 'cave') return caveView()
   return cardView()
 }
@@ -322,15 +319,14 @@ function chainView(epoch) {
 }
 
 function cardView() {
-  const rows = evolutionRows()
+  const cards = evolutionRows()
     .map(
       (row) => `
-      <tr>
-        <td data-label="Эпоха">${esc(row.epoch)}</td>
-        <td data-label="Профессия">${esc(row.profession)}</td>
-        <td data-label="Источник права">${esc(row.source)}</td>
-        <td data-label="Главный документ">${esc(row.document)}</td>
-      </tr>`,
+      <article>
+        <b>${esc(row.epoch)}</b>
+        <strong>${esc(row.profession)}</strong>
+        <span>${esc(row.document)}</span>
+      </article>`,
     )
     .join('')
   const line = CHAIN.map((item) => item.title).join(' → ')
@@ -339,27 +335,19 @@ function cardView() {
       <p class="kicker">Время стабилизировано</p>
       <h1>Карточка эволюции юриста</h1>
       <p class="lede">${esc(HERO.name)} пронёс одну работу сквозь три имени. ${esc(line)}.</p>
-      <div class="table-wrap">
-        <table class="evo">
-          <thead>
-            <tr>
-              <th>Эпоха</th>
-              <th>Профессия</th>
-              <th>Источник права</th>
-              <th>Главный документ</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
+      <div class="evo-cards">${cards}</div>
       <p class="xp-line">Опыт службы: <strong>${state.xp} 📜</strong></p>
-      <p class="tip">Учебная зарисовка для студентов юрфака, не справочник по действующему праву. Пульт при этом всё ещё тёплый.</p>
-      <button type="button" class="act" data-action="repair" data-primary>Починить пульт</button>
-      <button type="button" class="act quiet" data-action="replay">Пройти заново</button>
+      <p class="tip">Учебная зарисовка, не справочник по праву. Пульт всё ещё тёплый.</p>
+      <div class="cert-actions">
+        <button type="button" class="act" data-action="repair" data-primary>Починить пульт</button>
+        <button type="button" class="act quiet" data-action="replay">Пройти заново</button>
+      </div>
     </div>`
 }
 
 function enterPhase(phase) {
+  closeReveal()
+  state.busy = false
   state.phase = phase
   state.stamped = false
   state.shake = false
@@ -377,67 +365,40 @@ function enterPhase(phase) {
   }
   if (phase === 'repair') {
     state.fixed = []
-    state.repairOrder = shuffle(REPAIR.map((part) => part.id))
     state.hint = ''
   }
   render()
 }
 
 function repairView() {
-  const done = new Set(state.fixed)
-  const ready = state.fixed.length === REPAIR.length
-  const next = REPAIR[state.fixed.length]
-  const parts = state.repairOrder
-    .map((id) => REPAIR.find((part) => part.id === id))
-    .map((part) => {
-      const installed = done.has(part.id)
-      return `<button type="button" class="token ${installed ? 'is-right' : ''}" data-action="fix" data-part="${part.id}" ${installed ? 'disabled' : ''}>${installed ? '✓' : ''} ${esc(part.verb)}</button>`
-    })
-    .join('')
-  const screen = ready ? 'ГОТОВ' : next ? `${state.fixed.length}/4` : '—'
+  const step = state.fixed.length
+  const ready = step === REPAIR.length
+  const nodes = REPAIR.map((part, index) => {
+    if (index < step) {
+      return `<li><div class="node done"><b>✓</b><span>${esc(part.name)}</span><small>На месте</small></div></li>`
+    }
+    if (index === step) {
+      return `<li><button type="button" class="node now" data-action="fix" data-part="${part.id}" data-primary><b>${index + 1}</b><span>${esc(part.name)}</span><small>${esc(part.verb)}</small></button></li>`
+    }
+    return `<li><div class="node later"><b>${index + 1}</b><span>${esc(part.name)}</span><small>Дальше</small></div></li>`
+  }).join('')
+  const lamp = step > 2
   return `
-    <div class="panel solo">
-      <p class="kicker">После карточки · починка</p>
-      <h1>Собрать пульт</h1>
-      <p class="lede">Адам решает починить его сам: договоров он собрал достаточно. Четыре узла, строго снизу вверх: батарея, провод, лампа, винт.</p>
-      <svg class="remote ${ready ? 'is-live' : ''}" viewBox="0 0 160 86" aria-hidden="true">
-        <rect x="6" y="12" width="148" height="62" rx="14" fill="${ready ? '#d7a85a' : '#8a7048'}" stroke="#6d521f" stroke-width="3"/>
-        <circle cx="46" cy="43" r="16" fill="${done.has('lamp') ? '#7a221c' : '#3a3030'}"/>
-        <circle cx="46" cy="43" r="7" fill="${done.has('lamp') ? '#ffe08a' : '#2a2420'}"/>
-        <rect x="78" y="28" width="58" height="30" rx="6" fill="#1c140e"/>
-        <text x="107" y="48" text-anchor="middle" fill="#e4b15a" font-size="13" font-family="Cormorant Garamond, Georgia, serif">${screen}</text>
-      </svg>
-      <div class="pool ${state.shake ? 'shake' : ''}">${parts}</div>
-      ${state.hint ? `<p class="hint">${esc(state.hint)}</p>` : ''}
-      <button type="button" class="act" data-action="choose" data-primary ${ready ? '' : 'disabled'}>Выбрать, где жить</button>
-    </div>`
-}
-
-function chooseView() {
-  const buttons = HOMES.map(
-    (home) => `
-      <button type="button" class="choice" data-action="home" data-epoch="${home.epoch}">
-        <strong>${esc(home.title)}</strong>
-        <span>${esc(home.text)}</span>
-      </button>`,
-  ).join('')
-  return `
-    <div class="panel solo">
-      <p class="kicker">Пульт слушается</p>
-      <h1>Где Адаму жить</h1>
-      <p class="lede">Впервые год можно не ловить, а выбрать. Три Минска, одна жизнь.</p>
-      <div class="choices">${buttons}</div>
-    </div>`
-}
-
-function stayView() {
-  const home = state.home
-  return `
-    <div class="panel solo">
-      <p class="kicker">Кажется, получилось</p>
-      <h1>Минск, ${home.year}</h1>
-      <p class="lede">Табло ровное. ${esc(home.title.split(', ')[1] || home.title)} стоит на месте. Пульт больше не рвёт дату. Можно остаться.</p>
-      <button type="button" class="act" data-action="stay" data-primary>Остаться здесь</button>
+    <div class="panel solo repair">
+      <p class="kicker">Починка · ${ready ? 'готово' : `шаг ${step + 1} из 4`}</p>
+      <h1>${ready ? 'Пульт собран' : 'Собрать пульт'}</h1>
+      <p class="lede">${ready ? 'Лампа горит ровно. Теперь можно выбрать, где жить.' : 'Горит только следующий узел. Нажмите его: батарея, провод, лампа, винт.'}</p>
+      <div class="bench">
+        <svg class="remote ${ready ? 'is-live' : ''}" viewBox="0 0 160 86" aria-hidden="true">
+          <rect x="6" y="12" width="148" height="62" rx="14" fill="${ready ? '#d7a85a' : '#8a7048'}" stroke="#6d521f" stroke-width="3"/>
+          <circle cx="46" cy="43" r="16" fill="${lamp ? '#7a221c' : '#3a3030'}"/>
+          <circle cx="46" cy="43" r="7" fill="${lamp || ready ? '#ffe08a' : '#2a2420'}"/>
+          <rect x="78" y="28" width="58" height="30" rx="6" fill="#1c140e"/>
+          <text x="107" y="48" text-anchor="middle" fill="#e4b15a" font-size="13" font-family="Cormorant Garamond, Georgia, serif">${ready ? 'ГОТОВ' : `${step}/4`}</text>
+        </svg>
+        <ol class="nodes">${nodes}</ol>
+      </div>
+      ${ready ? '<button type="button" class="act" data-action="choose" data-primary>Выбрать, где жить</button>' : ''}
     </div>`
 }
 
@@ -446,10 +407,7 @@ function caveView() {
     <div class="panel solo">
       <p class="kicker">Ошибка в квалификации</p>
       <h1>Адам юрист, а не учёный</h1>
-      <p class="lede">Всё было хорошо. Год держался, город стоял. Но пульт чинил юрист: схему он собрал как договор, по пунктам и с верой в порядок. Контакт этого не пережил.</p>
-      <p class="lede">Пульт глючит так сильно, что цифры срываются с табло. Адама выбрасывает туда, где ещё нет ни Минска, ни кодексов.</p>
       <p class="cave-year">≈ 40 000 до н. э.</p>
-      <p class="tip">Пещера. Костёр. Портфель с гербовой бумагой. Свидетелей нет, зато есть мамонт.</p>
       <button type="button" class="act" data-action="replay" data-primary>Пройти заново</button>
     </div>`
 }
@@ -479,6 +437,35 @@ function onWork(element) {
   render()
 }
 
+function sealLabel(kind) {
+  if (kind === 'ink') return 'АН'
+  if (kind === 'type') return 'ЮРКОНС'
+  return 'ЭЦП'
+}
+
+function closeReveal() {
+  const reveal = document.querySelector('#reveal')
+  if (!reveal) return
+  reveal.hidden = true
+  reveal.innerHTML = ''
+}
+
+function openReveal(epoch) {
+  const reveal = document.querySelector('#reveal')
+  const kind = epoch.work.kind
+  reveal.innerHTML = `
+    <article class="doc doc-${kind} reveal-doc">
+      <header>
+        <span class="kicker">${esc(epoch.chapter)}</span>
+        <h2>${esc(epoch.work.docTitle)}</h2>
+      </header>
+      <div class="reveal-scroll">${docMarkup(epoch)}</div>
+      <div class="mark kind-${kind}"><span>${sealLabel(kind)}</span></div>
+    </article>`
+  reveal.hidden = false
+  requestAnimationFrame(() => reveal.querySelector('.mark')?.classList.add('show'))
+}
+
 function onSeal(element) {
   const epoch = EPOCHS[state.epoch]
   if (state.phase !== 'seal') return
@@ -491,10 +478,13 @@ function onSeal(element) {
   grant(15, at.x, at.y - 10)
   setMood('smile', 1.6)
   render()
+  openReveal(epoch)
+  const sealedPhase = state.epoch
   window.setTimeout(() => {
+    if (state.phase !== 'seal' || state.epoch !== sealedPhase) return
     state.busy = false
     enterPhase(epoch.quiz ? 'quiz' : 'chain')
-  }, reduce ? 200 : 760)
+  }, reduce ? 420 : 1500)
 }
 
 function onQuiz(element) {
@@ -558,8 +548,34 @@ function onCheck(element) {
   state.shake = false
 }
 
+let finaleTimers = []
+
+function later(ms, fn) {
+  const id = window.setTimeout(fn, reduce ? Math.min(160, ms) : ms)
+  finaleTimers.push(id)
+}
+
+function clearFinaleTimers() {
+  finaleTimers.forEach((id) => window.clearTimeout(id))
+  finaleTimers = []
+}
+
+function closeFinale() {
+  clearFinaleTimers()
+  const finale = document.querySelector('#finale')
+  if (finale) {
+    finale.hidden = true
+    finale.className = ''
+    finale.innerHTML = ''
+    finale.setAttribute('aria-hidden', 'true')
+  }
+  document.body.classList.remove('quake', 'finale', 'finale-cave')
+}
+
 function replay() {
   closeTalk(false)
+  closeReveal()
+  closeFinale()
   state.talkSeen = {}
   state.xp = 0
   state.step = 0
@@ -577,18 +593,8 @@ function replay() {
 
 function onFix(id) {
   const next = REPAIR[state.fixed.length]
-  if (!next || state.fixed.includes(id)) return
-  if (id !== next.id) {
-    state.shake = true
-    state.hint = 'Не тот узел. Снизу вверх: батарея, провод, лампа, винт.'
-    audio.play('wrong')
-    setMood('think', 1)
-    render()
-    state.shake = false
-    return
-  }
+  if (!next || id !== next.id) return
   state.fixed.push(id)
-  state.hint = ''
   audio.play(id === 'lamp' ? 'notify' : 'ui')
   if (state.fixed.length === REPAIR.length) {
     audio.play('correct')
@@ -597,48 +603,113 @@ function onFix(id) {
   render()
 }
 
-function onHome(index) {
-  const home = HOMES.find((item) => item.epoch === index)
-  if (!home || state.busy) return
-  state.home = home
-  state.busy = true
-  audio.play('teleport')
-  effects.flash()
-  applyEpoch(index)
-  setMood('smile', 2)
-  window.setTimeout(() => {
-    state.busy = false
-    enterPhase('stay')
-  }, reduce ? 180 : 880)
+function captureHomes() {
+  const hadVideo = document.body.classList.contains('has-video')
+  if (hadVideo) scene.setVideo(false)
+  const urls = []
+  for (let index = 0; index < HOMES.length; index += 1) {
+    scene.setEpoch(index)
+    scene.draw()
+    urls.push(city.toDataURL('image/jpeg', 0.72))
+  }
+  scene.setEpoch(state.epoch)
+  if (hadVideo) scene.setVideo(true)
+  scene.draw()
+  return urls
+}
+
+function openFinale() {
+  const finale = document.querySelector('#finale')
+  state.phase = 'choose'
+  state.busy = false
+  document.body.classList.add('finale')
+  finale.hidden = false
+  finale.className = 'is-cover'
+  finale.setAttribute('aria-hidden', 'false')
+  finale.innerHTML = `
+    <div class="finale-shade"></div>
+    <div class="finale-photos">
+      <p class="finale-kicker">Где жить</p>
+      <div class="shots"></div>
+    </div>
+    <div class="finale-black"></div>
+    <div class="finale-veil"></div>`
+  ui.status.textContent = statusFor()
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      const urls = captureHomes()
+      const shots = finale.querySelector('.shots')
+      if (!shots) return
+      shots.innerHTML = HOMES.map(
+        (home, index) => `
+        <button type="button" class="shot" data-action="home" data-epoch="${home.epoch}">
+          <img src="${urls[index]}" alt="${esc(home.title)}">
+          <span><strong>${home.year}</strong>${esc(home.title.split(', ').slice(1).join(', ') || home.title)}</span>
+        </button>`,
+      ).join('')
+      finale.className = 'is-pick'
+    })
+  })
 }
 
 function showCave() {
   state.cave = true
+  state.phase = 'cave'
   document.body.dataset.epoch = '4'
   ui.year.textContent = '40 000'
   ui.place.textContent = 'до н. э.'
   ui.role.textContent = 'Юрист без кодекса'
   city.setAttribute('aria-label', 'Пещера задолго до Минска')
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#1a100c')
-  ui.portrait.className = 'portrait costume-4 mood-surprise'
+  setMood('surprise', 0)
   scene.setCave(true)
+  scene.draw()
+  ui.status.textContent = statusFor()
 }
 
-function onStay() {
-  if (state.busy) return
+function onPickHome(index) {
+  const home = HOMES.find((item) => item.epoch === index)
+  const finale = document.querySelector('#finale')
+  if (!home || state.busy || !finale || finale.hidden) return
+  state.home = home
   state.busy = true
   audio.play('teleport')
-  effects.flash()
-  document.body.classList.add('glitching')
+  audio.play('wrong')
+  applyEpoch(index)
+  audio.playCave()
   setMood('surprise', 0)
-  window.setTimeout(() => audio.play('wrong'), 160)
-  window.setTimeout(() => audio.play('oy'), 340)
-  window.setTimeout(() => {
-    document.body.classList.remove('glitching')
+  document.body.classList.add('quake')
+  finale.classList.add('is-quake')
+  later(680, () => {
+    document.body.classList.remove('quake')
+    finale.classList.remove('is-pick', 'is-quake')
+    finale.classList.add('is-black')
+    audio.play('oy')
+  })
+  later(1120, () => {
+    finale.classList.add('is-line')
+    finale.insertAdjacentHTML(
+      'beforeend',
+      `<div class="finale-copy">
+        <p class="kicker">Ошибка в квалификации</p>
+        <h1>Адам юрист, а не учёный</h1>
+        <p>Всё было хорошо: год держался, город стоял. Но пульт чинил юрист. Схему он собрал как договор — по пунктам и с верой в порядок. Контакт этого не пережил.</p>
+      </div>`,
+    )
+  })
+  later(2700, () => {
     showCave()
-    state.busy = false
-    enterPhase('cave')
-  }, reduce ? 180 : 760)
+    finale.querySelector('.finale-copy')?.insertAdjacentHTML(
+      'beforeend',
+      `<p class="cave-year">≈ 40 000 до н. э.</p>
+       <button type="button" class="act" data-action="replay" data-primary>Пройти заново</button>`,
+    )
+    requestAnimationFrame(() => {
+      document.body.classList.add('finale-cave')
+      finale.classList.add('is-cave')
+      state.busy = false
+    })
+  })
 }
 
 function closeTalk(finished) {
@@ -771,10 +842,16 @@ desk.addEventListener('click', (event) => {
   else if (action === 'repair') enterPhase('repair')
   else if (action === 'fix') onFix(target.dataset.part)
   else if (action === 'choose') {
-    if (state.fixed.length === REPAIR.length) enterPhase('choose')
-  } else if (action === 'home') onHome(Number(target.dataset.epoch))
-  else if (action === 'stay') onStay()
-  else if (action === 'replay') replay()
+    if (state.fixed.length === REPAIR.length) openFinale()
+  } else if (action === 'replay') replay()
+})
+
+document.querySelector('#finale').addEventListener('click', (event) => {
+  const target = event.target.closest('[data-action]')
+  if (!target || state.busy) return
+  audio.unlock()
+  if (target.dataset.action === 'home') onPickHome(Number(target.dataset.epoch))
+  else if (target.dataset.action === 'replay') replay()
 })
 
 city.addEventListener('pointerdown', (event) => {
@@ -813,6 +890,13 @@ ui.mute.addEventListener('click', () => {
 })
 
 window.addEventListener('keydown', (event) => {
+  if (document.body.classList.contains('finale')) {
+    if (event.code === 'Space' || event.code === 'Enter') event.preventDefault()
+    if (document.body.classList.contains('finale-cave') && !event.repeat && !state.busy) {
+      document.querySelector('#finale [data-action="replay"]')?.click()
+    }
+    return
+  }
   if (state.talk) {
     if (event.code === 'Escape') {
       event.preventDefault()
@@ -905,4 +989,4 @@ enterPhase('title')
 bootVideo()
 requestAnimationFrame(frame)
 
-if (import.meta.env.DEV) window.__minsk = { scene, applyEpoch, enterPhase, openTalk }
+if (import.meta.env.DEV) window.__minsk = { scene, applyEpoch, enterPhase, openTalk, openFinale, showCave }

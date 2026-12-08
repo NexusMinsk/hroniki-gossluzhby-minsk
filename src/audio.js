@@ -553,10 +553,11 @@ export function createAudio() {
   }
 
   const AMBIENCE = ['ambience-1885.mp3', 'ambience-1965.mp3', 'ambience-2026.mp3']
-  const amb = { el: null, epoch: -1, on: false }
+  const CAVE_FILE = 'ambience-cave.mp3'
+  const amb = { el: null, epoch: -1, on: false, cave: false }
 
-  function ambienceSrc(index) {
-    const file = AMBIENCE[index] || AMBIENCE[0]
+  function ambienceSrc() {
+    const file = amb.cave ? CAVE_FILE : AMBIENCE[engine.epoch] || AMBIENCE[0]
     return `${import.meta.env.BASE_URL}assets/${file}`
   }
 
@@ -577,9 +578,10 @@ export function createAudio() {
 
   function syncAmbience(forcePlay) {
     const el = ensureAmb()
-    if (amb.epoch !== engine.epoch) {
-      amb.epoch = engine.epoch
-      el.src = ambienceSrc(engine.epoch)
+    const key = amb.cave ? 'cave' : engine.epoch
+    if (amb.epoch !== key) {
+      amb.epoch = key
+      el.src = ambienceSrc()
       el.load()
     }
     if (forcePlay && !engine.muted) el.play().catch(() => {})
@@ -644,7 +646,13 @@ export function createAudio() {
     },
     setEpoch(index) {
       engine.epoch = index
+      amb.cave = false
       if (amb.el) syncAmbience(amb.on)
+    },
+    playCave() {
+      amb.cave = true
+      amb.on = true
+      syncAmbience(true)
     },
     play,
   }
