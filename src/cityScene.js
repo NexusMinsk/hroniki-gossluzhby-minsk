@@ -170,12 +170,15 @@ export function createCityScene(canvas, hooks = {}) {
     return epoch === 0 ? rand(10, 15) : rand(8, 12)
   }
 
+  let scooterArm = 0.45
+
   function setEpoch(index) {
     caveOn = false
     epoch = index
     if (index === 0) tryBg(0)
     light = { phase: 'green', t: 0, step: 0 }
     gagIn = nextGagWait()
+    if (index === 2) scooterArm = 0.45
     lightNote = null
     if (w > 40) populate()
   }
@@ -1050,6 +1053,14 @@ export function createCityScene(canvas, hooks = {}) {
     if (birdIn <= 0) {
       birdIn = rand(8, 13)
       spawnBirds()
+    }
+    if (scooterArm > 0) {
+      scooterArm -= dt
+      if (scooterArm <= 0) {
+        scooterArm = 0
+        const riding = people.some((p) => p.state === 'ride' && p.look.extra === 'scooter')
+        if (!riding) gagScooter()
+      }
     }
     gagIn -= dt
     if (gagIn <= 0) {
