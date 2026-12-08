@@ -74,7 +74,6 @@ export function createAudio() {
     if (!ctx || ctx.state !== 'running' || engine.waking) return
     engine.waking = true
     try {
-      if (engine.needsBed || !engine.bed) startEpochBed()
       if (engine.queued) {
         const job = engine.queued
         engine.queued = null
@@ -553,29 +552,37 @@ export function createAudio() {
     return toneSamples(660, 0.08, 0.5)
   }
 
-  function bedSamples() {
-    const n = SR
-    const out = new Float32Array(n)
-    for (let i = 0; i < n; i++) {
-      const t = i / SR
-      out[i] = Math.sin(2 * Math.PI * 220 * t) * 0.14 + Math.sin(2 * Math.PI * 330 * t) * 0.06
-    }
-    return out
+  const AMBIENCE = ['ambience-1885.wav', 'ambience-1965.wav', 'ambience-2026.wav']
+  const amb = { el: null, epoch: -1, on: false }
+
+  function ambienceSrc(index) {
+    const file = AMBIENCE[index] || AMBIENCE[0]
+    return `${import.meta.env.BASE_URL}assets/${file}`
   }
 
-  function ensureBed() {
-    if (phone.bed) return phone.bed
-    const el = new Audio(clip('bed', bedSamples))
+  function ensureAmb() {
+    if (amb.el) return amb.el
+    const el = new Audio()
     el.loop = true
     el.preload = 'auto'
-    el.volume = 0.42
+    el.volume = 0.64
     el.setAttribute('playsinline', '')
     el.setAttribute('webkit-playsinline', 'true')
     el.setAttribute('aria-hidden', 'true')
     el.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none'
     document.body.appendChild(el)
-    phone.bed = el
+    amb.el = el
     return el
+  }
+
+  function syncAmbience(forcePlay) {
+    const el = ensureAmb()
+    if (amb.epoch !== engine.epoch) {
+      amb.epoch = engine.epoch
+      el.src = ambienceSrc(engine.epoch)
+      el.load()
+    }
+    if (forcePlay && !engine.muted) el.play().catch(() => {})
   }
 
   function playPhone(name) {
@@ -595,33 +602,7 @@ export function createAudio() {
     el.play().catch(() => {})
   }
 
-  function armPhoneTimer() {
-    if (phone.timerEpoch === engine.epoch) return
-    phone.timers.forEach((id) => clearInterval(id))
-    phone.timers = []
-    phone.timerEpoch = engine.epoch
-    const every = [
-      ['bell', 13000],
-      ['horn', 15000],
-      ['notify', 11000],
-    ][engine.epoch]
-    if (every) phone.timers.push(setInterval(() => play(every[0], 0.7), every[1]))
-  }
-
-  function startPhoneBed() {
-    armPhoneTimer()
-    if (engine.muted) {
-      phone.started = true
-      return
-    }
-    try {
-      const bed = ensureBed()
-      if (!phone.started || bed.paused) bed.play().catch(() => {})
-    } catch {
-      /* a failed clip must not freeze the page */
-    }
-    phone.started = true
-  }
+  syncAmbience(false)
 
   return {
     get muted() {
@@ -631,15 +612,16 @@ export function createAudio() {
       return !!engine.ctx || phone.started
     },
     unlock() {
-      if (engine.mobile) {
-        startPhoneBed()
-        return
+      if (engine.mobile) phone.started = true
+      else {
+        const first = !engine.ctx
+        ensure()
+        if (first && !engine.muted && !engine.queued) engine.queued = { name: 'ui', gain: 1.3 }
+        resume()
+        if (engine.ctx?.state === 'running') wake()
       }
-      const first = !engine.ctx
-      ensure()
-      if (first && !engine.muted && !engine.queued) engine.queued = { name: 'ui', gain: 1.3 }
-      resume()
-      if (engine.ctx?.state === 'running') wake()
+      amb.on = true
+      syncAmbience(true)
     },
     toggleMute() {
       engine.muted = !engine.muted
@@ -654,19 +636,15 @@ export function createAudio() {
         engine.master.gain.setValueAtTime(engine.master.gain.value, t)
         engine.master.gain.linearRampToValueAtTime(engine.muted ? 0 : engine.level, t + 0.05)
       }
-      if (phone.bed) {
-        if (engine.muted) phone.bed.pause()
-        else phone.bed.play().catch(() => {})
+      if (amb.el) {
+        if (engine.muted) amb.el.pause()
+        else if (amb.on) amb.el.play().catch(() => {})
       }
       return engine.muted
     },
     setEpoch(index) {
       engine.epoch = index
-      if (engine.mobile) {
-        if (phone.started) armPhoneTimer()
-        return
-      }
-      if (engine.ctx) startEpochBed()
+      if (amb.el) syncAmbience(amb.on)
     },
     play,
   }

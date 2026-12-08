@@ -13,6 +13,8 @@ const mime = {
   '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
 }
 
 function isInside(root, file) {
