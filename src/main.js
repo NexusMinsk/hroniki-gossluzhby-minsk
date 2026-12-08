@@ -17,6 +17,7 @@ const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 if (reduce) document.documentElement.classList.add('reduce')
 
 const desk = document.querySelector('#desk')
+const workplace = document.querySelector('#workplace')
 const city = document.querySelector('#city')
 const ui = {
   portrait: document.querySelector('#portrait'),
@@ -909,6 +910,11 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.code !== 'Space' && event.code !== 'Enter') return
   if (event.repeat || state.busy) return
+  if (!document.body.classList.contains('desk-open')) {
+    event.preventDefault()
+    setDesk(true)
+    return
+  }
   const active = document.activeElement
   if (active && active.tagName === 'BUTTON' && !active.disabled) {
     if (event.code === 'Space') {
@@ -983,7 +989,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') audio.unlock()
 })
 
+function setDesk(open) {
+  document.body.classList.toggle('desk-open', open)
+  desk.inert = !open
+  desk.setAttribute('aria-hidden', open ? 'false' : 'true')
+  workplace.textContent = open ? 'К городу' : 'Рабочее место'
+  workplace.setAttribute('aria-expanded', String(open))
+}
+
+workplace.addEventListener('click', () => {
+  audio.unlock()
+  setDesk(!document.body.classList.contains('desk-open'))
+})
+
 paintMute()
+setDesk(false)
 applyEpoch(0)
 enterPhase('title')
 bootVideo()

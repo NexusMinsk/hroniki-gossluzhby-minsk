@@ -517,18 +517,43 @@ export function createCityScene(canvas, hooks = {}) {
     }
   }
 
+  let scooterKnocks = Math.random() < 0.5
+
   function gagScooter() {
+    const knocks = scooterKnocks
+    scooterKnocks = !scooterKnocks
     const p = makePerson(true)
     p.look = { coat: '#f2c14e', pants: '#243044', hat: 'cap', hatColor: '#243044', skin: '#f0c29a', extra: 'scooter' }
     p.dir = 1
-    p.x = w * 0.28
+    p.x = -36 * scale
     p.y = layout().sideY
     p.state = 'ride'
-    p.cruise = 78 * scale
+    p.rideKind = knocks ? 'granny' : 'fall'
+    p.cruise = 92 * scale
     p.speed = p.cruise
-    p.bumpX = w * STREET.bump
+    p.bumpX = knocks ? w * 0.62 : w * STREET.bump
     p.bonused = false
     people.push(p)
+    if (!knocks) return
+    const granny = makePerson(false)
+    granny.look = {
+      coat: '#7a3d48',
+      pants: '#4a3030',
+      hat: 'kerchief',
+      hatColor: '#c4494a',
+      skin: '#e8c2a4',
+      dress: true,
+      extra: null,
+    }
+    granny.dir = -1
+    granny.x = p.bumpX
+    granny.y = layout().sideY
+    granny.cruise = 18 * scale
+    granny.speed = granny.cruise
+    granny.cry = 'Ой, самокат!'
+    granny.bonused = false
+    p.target = granny
+    people.push(granny)
   }
 
   function gagCorgi() {
@@ -716,25 +741,42 @@ export function createCityScene(canvas, hooks = {}) {
       } else if (p.state === 'ride') {
         p.speed = p.cruise * 1.25
         p.x += p.dir * p.speed * dt
-        const reached = p.dir > 0 ? p.x >= p.bumpX : p.x <= p.bumpX
-        if (reached) {
-          p.state = 'fall'
-          p.stateT = 0
-          p.slide = p.dir * 84 * scale
-          p.speed = 0
-          p.bonused = false
-          props.push({
-            kind: 'scooter',
-            x: p.x + p.dir * 18 * scale,
-            y: p.y - 12 * scale,
-            vx: p.dir * 120 * scale,
-            vy: -70 * scale,
-            rot: 0,
-            life: 2.8,
-            color: '#f2c14e',
-          })
-          p.look = { ...p.look, extra: null }
-          say(p, 'Ой!')
+        const granny = p.rideKind === 'granny' ? p.target : null
+        if (granny && granny.state === 'walk') {
+          const gap = (granny.x - p.x) * p.dir
+          if (gap < 18 * scale) {
+            granny.state = 'fall'
+            granny.stateT = 0
+            granny.slide = p.dir * 78 * scale
+            granny.speed = 0
+            granny.bonused = false
+            say(granny, 'Ой!')
+            say(p, 'Бабуля!')
+            p.hop = 0.28
+            p.rideKind = 'past'
+            puff(granny.x, granny.y - 8 * scale)
+          }
+        } else if (p.rideKind === 'fall') {
+          const reached = p.dir > 0 ? p.x >= p.bumpX : p.x <= p.bumpX
+          if (reached) {
+            p.state = 'fall'
+            p.stateT = 0
+            p.slide = p.dir * 84 * scale
+            p.speed = 0
+            p.bonused = false
+            props.push({
+              kind: 'scooter',
+              x: p.x + p.dir * 18 * scale,
+              y: p.y - 12 * scale,
+              vx: p.dir * 120 * scale,
+              vy: -70 * scale,
+              rot: 0,
+              life: 2.8,
+              color: '#f2c14e',
+            })
+            p.look = { ...p.look, extra: null }
+            say(p, 'Ой!')
+          }
         }
       } else if (p.state === 'scroll') {
         p.speed = p.cruise * 0.9
@@ -769,7 +811,7 @@ export function createCityScene(canvas, hooks = {}) {
         if (p.stateT > 0.42) {
           p.state = 'down'
           p.stateT = 0
-          say(p, Math.random() < 0.5 ? 'Ой!' : 'Эх!')
+          say(p, p.cry || (Math.random() < 0.5 ? 'Ой!' : 'Эх!'))
           puff(p.x, p.y)
         }
       } else if (p.state === 'down') {
@@ -1828,6 +1870,20 @@ export function createCityScene(canvas, hooks = {}) {
     } else if (type === 'beret' || type === 'cap') {
       ctx.beginPath()
       ctx.ellipse(0, -66 * s, 8 * s, 4 * s, 0, 0, Math.PI * 2)
+      ctx.fill()
+    } else if (type === 'kerchief') {
+      ctx.beginPath()
+      ctx.arc(0, -58 * s, 10 * s, Math.PI * 1.08, Math.PI * 1.92)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.moveTo(-8 * s, -56 * s)
+      ctx.quadraticCurveTo(-12 * s, -44 * s, -4 * s, -42 * s)
+      ctx.lineTo(-2 * s, -50 * s)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.moveTo(8 * s, -56 * s)
+      ctx.quadraticCurveTo(12 * s, -44 * s, 4 * s, -42 * s)
+      ctx.lineTo(2 * s, -50 * s)
       ctx.fill()
     }
   }
