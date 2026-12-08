@@ -449,6 +449,19 @@ function closeReveal() {
   if (!reveal) return
   reveal.hidden = true
   reveal.innerHTML = ''
+  reveal.removeAttribute('role')
+  reveal.removeAttribute('aria-modal')
+  reveal.removeAttribute('aria-label')
+}
+
+function dismissReveal() {
+  const epoch = EPOCHS[state.epoch]
+  if (state.phase !== 'seal') {
+    closeReveal()
+    state.busy = false
+    return
+  }
+  enterPhase(epoch.quiz ? 'quiz' : 'chain')
 }
 
 function openReveal(epoch) {
@@ -456,6 +469,11 @@ function openReveal(epoch) {
   const kind = epoch.work.kind
   reveal.innerHTML = `
     <article class="doc doc-${kind} reveal-doc">
+      <button type="button" class="reveal-close" data-reveal="close" aria-label="Закрыть документ">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
       <header>
         <span class="kicker">${esc(epoch.chapter)}</span>
         <h2>${esc(epoch.work.docTitle)}</h2>
@@ -464,7 +482,13 @@ function openReveal(epoch) {
       <div class="mark kind-${kind}"><span>${sealLabel(kind)}</span></div>
     </article>`
   reveal.hidden = false
-  requestAnimationFrame(() => reveal.querySelector('.mark')?.classList.add('show'))
+  reveal.setAttribute('role', 'dialog')
+  reveal.setAttribute('aria-modal', 'true')
+  reveal.setAttribute('aria-label', epoch.work.docTitle)
+  requestAnimationFrame(() => {
+    reveal.querySelector('.mark')?.classList.add('show')
+    reveal.querySelector('.reveal-close')?.focus()
+  })
 }
 
 function onSeal(element) {
@@ -480,12 +504,6 @@ function onSeal(element) {
   setMood('smile', 1.6)
   render()
   openReveal(epoch)
-  const sealedPhase = state.epoch
-  window.setTimeout(() => {
-    if (state.phase !== 'seal' || state.epoch !== sealedPhase) return
-    state.busy = false
-    enterPhase(epoch.quiz ? 'quiz' : 'chain')
-  }, reduce ? 420 : 1500)
 }
 
 function onQuiz(element) {
@@ -847,6 +865,12 @@ desk.addEventListener('click', (event) => {
   } else if (action === 'replay') replay()
 })
 
+document.querySelector('#reveal').addEventListener('click', (event) => {
+  if (!event.target.closest('[data-reveal="close"]')) return
+  audio.unlock()
+  dismissReveal()
+})
+
 document.querySelector('#finale').addEventListener('click', (event) => {
   const target = event.target.closest('[data-action]')
   if (!target || state.busy) return
@@ -895,6 +919,14 @@ window.addEventListener('keydown', (event) => {
     if (event.code === 'Space' || event.code === 'Enter') event.preventDefault()
     if (document.body.classList.contains('finale-cave') && !event.repeat && !state.busy) {
       document.querySelector('#finale [data-action="replay"]')?.click()
+    }
+    return
+  }
+  const reveal = document.querySelector('#reveal')
+  if (reveal && !reveal.hidden) {
+    if (event.code === 'Escape' && !event.repeat) {
+      event.preventDefault()
+      dismissReveal()
     }
     return
   }

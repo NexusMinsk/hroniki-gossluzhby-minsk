@@ -689,7 +689,28 @@ body.warping #stage { animation: glitch 0.18s steps(2, end) infinite; }
   padding: 0;
   overflow: hidden;
 }
-#reveal .reveal-doc header { padding: 0.9rem 1rem 0; }
+#reveal .reveal-doc { position: relative; }
+#reveal .reveal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: #1c140e;
+  color: #fff6ea;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+#reveal .reveal-close:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+#reveal .reveal-doc header { padding: 0.9rem 3.4rem 0 1rem; }
 #reveal .reveal-scroll {
   overflow: auto;
   flex: 1;
