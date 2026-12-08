@@ -1,5 +1,8 @@
 export function createAudio() {
-  const mobile = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
+  const mobile = window.matchMedia('(pointer: coarse)').matches
+    || navigator.maxTouchPoints > 0
+    || window.matchMedia('(max-width: 820px)').matches
+  const phone = { beds: [], shots: new Map(), urls: new Map(), started: false, timerEpoch: -1, timers: [] }
   const engine = {
     ctx: null,
     master: null,
@@ -31,22 +34,10 @@ export function createAudio() {
       engine.dead = true
       return
     }
-    let ctx
-    try {
-      ctx = new Ctx({ latencyHint: 'interactive' })
-    } catch {
-      ctx = new Ctx()
-    }
+    const ctx = new Ctx()
     const master = ctx.createGain()
     master.gain.value = engine.muted ? 0 : engine.level
-    const comp = ctx.createDynamicsCompressor()
-    comp.threshold.value = -16
-    comp.knee.value = 18
-    comp.ratio.value = 2.4
-    comp.attack.value = 0.003
-    comp.release.value = 0.18
-    master.connect(comp)
-    comp.connect(ctx.destination)
+    master.connect(ctx.destination)
     const ambient = ctx.createGain()
     ambient.gain.value = 1
     ambient.connect(master)
@@ -148,7 +139,13 @@ export function createAudio() {
   }
 
   function play(name, gain = 1) {
-    if (engine.dead || engine.muted || !engine.ctx) return
+    if (engine.dead || engine.muted) return
+    if (engine.mobile) {
+      if (!phone.started) startPhoneBed()
+      playPhone(name, gain)
+      return
+    }
+    if (!engine.ctx) return
     if (engine.ctx.state !== 'running') {
       engine.queued = { name, gain }
       resume()
@@ -444,14 +441,216 @@ export function createAudio() {
     engine.timers.push(setInterval(() => play(sound, vol), ms))
   }
 
+  const SR = 22050
+
+  function wavUrl(samples) {
+    const n = samples.length
+    const buffer = new ArrayBuffer(44 + n * 2)
+    const view = new DataView(buffer)
+    const write = (offset, text) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i))
+    }
+    write(0, 'RIFF')
+    view.setUint32(4, 36 + n * 2, true)
+    write(8, 'WAVE')
+    write(12, 'fmt ')
+    view.setUint32(16, 16, true)
+    view.setUint16(20, 1, true)
+    view.setUint16(22, 1, true)
+    view.setUint32(24, SR, true)
+    view.setUint32(28, SR * 2, true)
+    view.setUint16(32, 2, true)
+    view.setUint16(34, 16, true)
+    write(36, 'data')
+    view.setUint32(40, n * 2, true)
+    for (let i = 0; i < n; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]))
+      view.setInt16(44 + i * 2, (s < 0 ? s * 0x8000 : s * 0x7fff) | 0, true)
+    }
+    const bytes = new Uint8Array(buffer)
+    let binary = ''
+    const chunk = 8192
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk))
+    }
+    return `data:audio/wav;base64,${btoa(binary)}`
+  }
+
+  function clip(key, render) {
+    let url = phone.urls.get(key)
+    if (!url) {
+      url = wavUrl(render())
+      phone.urls.set(key, url)
+    }
+    return url
+  }
+
+  function toneSamples(freq, dur, gain, slide = 1) {
+    const n = Math.max(1, Math.floor(SR * dur))
+    const out = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      const t = i / SR
+      const f = freq * (1 + (slide - 1) * (t / dur))
+      const attack = Math.min(1, t / 0.012)
+      const decay = Math.exp(-3.2 * t / dur)
+      out[i] = Math.sin(2 * Math.PI * f * t) * attack * decay * gain
+    }
+    return out
+  }
+
+  function noiseSamples(dur, gain) {
+    const n = Math.max(1, Math.floor(SR * dur))
+    const out = new Float32Array(n)
+    let brown = 0
+    for (let i = 0; i < n; i++) {
+      const white = Math.random() * 2 - 1
+      brown = brown * 0.86 + white * 0.14
+      const t = i / n
+      out[i] = (white * 0.45 + brown) * (1 - t) * gain
+    }
+    return out
+  }
+
+  function mixAt(parts) {
+    const n = parts.reduce((max, part) => Math.max(max, part.at + part.data.length), 1)
+    const out = new Float32Array(n)
+    for (const part of parts) {
+      for (let i = 0; i < part.data.length; i++) out[part.at + i] += part.data[i]
+    }
+    let peak = 0
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]))
+    if (peak > 0.82) {
+      const scale = 0.82 / peak
+      for (let i = 0; i < n; i++) out[i] *= scale
+    }
+    return out
+  }
+
+  function at(data, when) {
+    return { data, at: Math.floor(when * SR) }
+  }
+
+  function renderClip(name) {
+    if (name === 'ui') return toneSamples(880, 0.09, 0.7)
+    if (name === 'ink') return noiseSamples(0.1, 0.7)
+    if (name === 'key') return noiseSamples(0.04, 0.85)
+    if (name === 'seal') return mixAt([at(toneSamples(140, 0.28, 0.7), 0), at(noiseSamples(0.12, 0.55), 0)])
+    if (name === 'stamp') return mixAt([at(noiseSamples(0.09, 0.8), 0), at(toneSamples(180, 0.12, 0.45), 0)])
+    if (name === 'sign') return mixAt([at(toneSamples(880, 0.1, 0.45), 0), at(toneSamples(1320, 0.14, 0.4), 0.04)])
+    if (name === 'correct') return mixAt([523, 659, 784, 1046].map((freq, i) => at(toneSamples(freq, 0.18, 0.55), i * 0.07)))
+    if (name === 'wrong') return mixAt([at(toneSamples(220, 0.16, 0.55), 0), at(toneSamples(150, 0.22, 0.5), 0.09)])
+    if (name === 'bonus') return mixAt([at(toneSamples(784, 0.1, 0.55), 0), at(toneSamples(1174, 0.16, 0.5), 0.07)])
+    if (name === 'hoof') return mixAt([at(noiseSamples(0.05, 0.7), 0), at(noiseSamples(0.05, 0.6), 0.11)])
+    if (name === 'bell') return mixAt([784, 1176, 1568].map((freq, i) => at(toneSamples(freq, 0.7, 0.28 / (i + 1)), 0)))
+    if (name === 'horn') return mixAt([at(toneSamples(349, 0.36, 0.4), 0), at(toneSamples(440, 0.36, 0.35), 0)])
+    if (name === 'engine') return noiseSamples(0.2, 0.45)
+    if (name === 'notify') return mixAt([at(toneSamples(1568, 0.08, 0.4), 0), at(toneSamples(1975, 0.12, 0.35), 0.09)])
+    if (name === 'neigh') return toneSamples(190, 0.55, 0.55, 2.2)
+    if (name === 'meow') return toneSamples(700, 0.4, 0.55, 0.7)
+    if (name === 'bark') return mixAt([at(noiseSamples(0.08, 0.8), 0), at(noiseSamples(0.07, 0.65), 0.13)])
+    if (name === 'trolley') return mixAt([at(toneSamples(880, 0.24, 0.5), 0), at(toneSamples(1175, 0.3, 0.4), 0.16)])
+    if (name === 'ring') return mixAt([at(toneSamples(1568, 0.12, 0.45), 0), at(toneSamples(1760, 0.16, 0.4), 0.1)])
+    if (name === 'oy') return toneSamples(540, 0.26, 0.6, 0.35)
+    if (name === 'teleport') return toneSamples(160, 1.3, 0.55, 8)
+    return toneSamples(660, 0.08, 0.5)
+  }
+
+  function bedSamples(epoch) {
+    const n = SR * 2
+    const out = new Float32Array(n)
+    const root = [196, 247, 330][epoch] || 196
+    let brown = 0
+    for (let i = 0; i < n; i++) {
+      const white = Math.random() * 2 - 1
+      brown = brown * 0.965 + white * 0.035
+      out[i] = brown * 1.6 + white * 0.16 + Math.sin((2 * Math.PI * root * i) / SR) * 0.11
+    }
+    const fade = 600
+    for (let i = 0; i < fade; i++) {
+      const k = i / fade
+      out[i] = out[i] * k + out[n - fade + i] * (1 - k)
+      out[n - fade + i] *= k
+    }
+    let peak = 0
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]))
+    const scale = peak > 0 ? 0.72 / peak : 1
+    for (let i = 0; i < n; i++) out[i] *= scale
+    return out
+  }
+
+  function mountAudio(el) {
+    el.preload = 'auto'
+    el.setAttribute('playsinline', '')
+    el.setAttribute('webkit-playsinline', 'true')
+    el.setAttribute('aria-hidden', 'true')
+    el.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none'
+    document.body.appendChild(el)
+    return el
+  }
+
+  function preparePhone() {
+    const shots = ['ui', 'ink', 'key', 'seal', 'stamp', 'sign', 'correct', 'wrong', 'bonus', 'hoof', 'bell', 'horn', 'engine', 'notify', 'neigh', 'meow', 'bark', 'trolley', 'ring', 'oy', 'teleport']
+    for (const name of shots) {
+      phone.shots.set(name, mountAudio(new Audio(clip(name, () => renderClip(name)))))
+    }
+    for (let epoch = 0; epoch < 3; epoch++) {
+      const bed = mountAudio(new Audio(clip(`bed-${epoch}`, () => bedSamples(epoch))))
+      bed.loop = true
+      phone.beds.push(bed)
+    }
+  }
+
+  function playActiveBed() {
+    phone.beds.forEach((el, index) => {
+      const active = index === engine.epoch && !engine.muted
+      el.volume = active ? 1 : 0
+      if (active) el.play().catch(() => {})
+      else el.pause()
+    })
+  }
+
+  function playPhone(name) {
+    const now = performance.now()
+    const gap = { hoof: 120, engine: 180, bell: 400, horn: 250, notify: 300, neigh: 280, meow: 220, bark: 180, trolley: 260, ring: 160, oy: 200 }[name] || 0
+    if (gap && engine.last[name] && now - engine.last[name] < gap) return
+    engine.last[name] = now
+    const el = phone.shots.get(name)
+    if (!el) return
+    try { el.currentTime = 0 } catch { /* not seekable yet */ }
+    el.volume = 1
+    el.play().catch(() => {})
+  }
+
+  function startPhoneBed() {
+    if (phone.timerEpoch !== engine.epoch) {
+      phone.timers.forEach((id) => clearInterval(id))
+      phone.timers = []
+      phone.timerEpoch = engine.epoch
+      const every = [
+        ['bell', 13000, 0.9],
+        ['horn', 15000, 0.8],
+        ['notify', 11000, 0.8],
+      ][engine.epoch]
+      if (every) phone.timers.push(setInterval(() => play(every[0], every[2]), every[1]))
+    }
+    phone.started = true
+    playActiveBed()
+  }
+
+  if (engine.mobile) preparePhone()
+
   return {
     get muted() {
       return engine.muted
     },
     get started() {
-      return !!engine.ctx
+      return !!engine.ctx || phone.started
     },
     unlock() {
+      if (engine.mobile) {
+        startPhoneBed()
+        return
+      }
       const first = !engine.ctx
       ensure()
       if (first && !engine.muted && !engine.queued) engine.queued = { name: 'ui', gain: 1.3 }
@@ -465,16 +664,21 @@ export function createAudio() {
       } catch {
         /* ignore */
       }
-      if (engine.master) {
+      if (engine.master && engine.ctx) {
         const t = engine.ctx.currentTime
         engine.master.gain.cancelScheduledValues(t)
         engine.master.gain.setValueAtTime(engine.master.gain.value, t)
         engine.master.gain.linearRampToValueAtTime(engine.muted ? 0 : engine.level, t + 0.05)
       }
+      if (phone.beds.length) playActiveBed()
       return engine.muted
     },
     setEpoch(index) {
       engine.epoch = index
+      if (engine.mobile) {
+        if (phone.started) startPhoneBed()
+        return
+      }
       if (engine.ctx) startEpochBed()
     },
     play,

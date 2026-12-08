@@ -683,6 +683,11 @@ function bootVideo() {
     if (index >= VIDEO_NAMES.length) {
       document.body.classList.remove('has-video')
       scene.setVideo(false)
+      if (!video.dataset.gaveUp) {
+        video.dataset.gaveUp = '1'
+        video.removeAttribute('src')
+        try { video.load() } catch { /* the element stays idle */ }
+      }
       return
     }
     video.src = `${import.meta.env.BASE_URL}assets/${encodeURIComponent(VIDEO_NAMES[index])}`
