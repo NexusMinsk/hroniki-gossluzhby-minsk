@@ -552,7 +552,7 @@ export function createAudio() {
     return toneSamples(660, 0.08, 0.5)
   }
 
-  const AMBIENCE = ['ambience-1885.wav', 'ambience-1965.wav', 'ambience-2026.wav']
+  const AMBIENCE = ['ambience-1885.mp3', 'ambience-1965.mp3', 'ambience-2026.mp3']
   const amb = { el: null, epoch: -1, on: false }
 
   function ambienceSrc(index) {
@@ -565,7 +565,7 @@ export function createAudio() {
     const el = new Audio()
     el.loop = true
     el.preload = 'auto'
-    el.volume = 0.64
+    el.volume = 1
     el.setAttribute('playsinline', '')
     el.setAttribute('webkit-playsinline', 'true')
     el.setAttribute('aria-hidden', 'true')
