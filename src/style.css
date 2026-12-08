@@ -56,8 +56,32 @@ button { cursor: pointer; }
   grid-template-rows: 55fr 45fr;
 }
 
-#stage { position: relative; min-height: 0; background: #141820; }
-#city { width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer; }
+#stage { position: relative; min-height: 0; background: #141820; overflow: hidden; }
+#epoch-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+  pointer-events: none;
+  z-index: 0;
+  background: #1a120e;
+}
+body[data-epoch="1"].has-video #epoch-video { opacity: 1; }
+body.warping #epoch-video { opacity: 0; transition-duration: 0.35s; }
+#city {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+  cursor: pointer;
+  pointer-events: auto;
+  background: transparent;
+}
 .vignette {
   position: absolute;
   inset: 0;
@@ -483,7 +507,57 @@ body.warping #stage { animation: glitch 0.18s steps(2, end) infinite; }
     color: #6d5844;
   }
 }
+#talk[hidden] { display: none; }
+#talk {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(12, 9, 8, 0.38);
+}
+.talk-card {
+  width: min(560px, 100%);
+  max-height: min(68dvh, 520px);
+  overflow: auto;
+  padding: 16px 16px 12px;
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+.talk-card h2 {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.8rem;
+  margin: 0 0 8px;
+}
+#talk-log { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.talk-line {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.45);
+}
+.talk-line b { font-size: 0.78rem; letter-spacing: 0.02em; }
+.talk-line.is-adam { background: rgba(228, 177, 90, 0.28); }
+.talk-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ghost {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.7rem 1rem;
+}
+@media (max-width: 640px) {
+  .talk-line { grid-template-columns: 1fr; gap: 2px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lids, .floater, .mark.show, body.warping #stage, .shake { animation: none; }
-  #flash { transition: none; }
+  #flash, #epoch-video { transition: none; }
 }

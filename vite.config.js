@@ -11,6 +11,8 @@ const mime = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
   '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
 }
 
 function isInside(root, file) {
@@ -49,6 +51,7 @@ function copyAssets() {
 }
 
 export default defineConfig({
+  base: './',
   server: { host: '127.0.0.1', port: 5317, strictPort: true },
   preview: { host: '127.0.0.1', port: 5317, strictPort: true },
   plugins: [

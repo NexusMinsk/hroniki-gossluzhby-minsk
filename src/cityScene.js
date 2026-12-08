@@ -1,3 +1,19 @@
+import { EPOCH_LAYOUT, STREET, drawEpoch1965, drawEpoch2026 } from './minskSkyline.js'
+
+const LINES = [
+  ['Куда прешь, барин!', 'Извозчик!', 'Свежо сегодня.', 'Гербовая подорожала.', 'Посторонись!', 'Колокол бьёт.', 'Зонтик держи!'],
+  ['Очередь в гастроном.', 'Свежая газета!', 'Пионер, галстук!', 'Троллейбус ждёт.', 'Авоська порвалась.', 'На Кирова прямо.', 'Гражданин, билет!'],
+  ['Немига стоит.', 'Самокат, берегись!', 'Кофе остыл.', 'Корги, ко мне!', 'Мост на остров открыт.', 'Жёлтый МАЗ, садись.', 'В библиотеку наверх.'],
+]
+
+const TALKER = [
+  { coat: '#1e4658', pants: '#16313d', hat: 'helm', hatColor: '#1a3038', skin: '#e8b892', extra: 'badge' },
+  { coat: '#8d2e2e', pants: '#3e342c', hat: 'flatcap', hatColor: '#3a2e24', skin: '#d9a67e', extra: 'avoska' },
+  { coat: '#1e3f66', pants: '#d7efe8', hat: null, skin: '#f0c29a', dress: true, extra: null },
+]
+
+const TALKER_ID = ['guard', 'boris', 'katya']
+
 const LOOKS = [
   [
     { coat: '#2c3348', pants: '#1c2230', hat: 'top', hatColor: '#161616', skin: '#f0c29a', extra: null },
@@ -89,12 +105,28 @@ export function createCityScene(canvas, hooks = {}) {
   ]
   let cobble = null
   let asphalt = null
+  let videoOn = false
+  let look = { x: 0, y: 0 }
+  let lookTarget = { x: 0, y: 0 }
+  let ambientCool = 0
+  let lightCool = 0
+  let lineIn = rand(3, 5)
+  let signalBoxes = []
+  let lightNote = null
 
   function layout() {
     scale = h / 400
     const s = scale
-    if (epoch === 2) {
-      return { s, base: h * 0.58, sideY: h * 0.78, roadY: h * 0.91, riverTop: h * 0.6, riverH: h * 0.14 }
+    if (epoch === 1 || epoch === 2) {
+      const ratio = EPOCH_LAYOUT[epoch]
+      return {
+        s,
+        base: h * ratio.base,
+        sideY: h * ratio.sideY,
+        roadY: h * ratio.roadY,
+        riverTop: ratio.riverTop == null ? null : h * ratio.riverTop,
+        riverH: h * ratio.riverH,
+      }
     }
     return { s, base: h * 0.6, sideY: h * 0.76, roadY: h * 0.9, riverTop: null, riverH: 0 }
   }
@@ -133,12 +165,29 @@ export function createCityScene(canvas, hooks = {}) {
     img.src = `/assets/bg_epoch_${index + 1}.png`
   }
 
+  function nextGagWait() {
+    return epoch === 0 ? rand(10, 15) : rand(8, 12)
+  }
+
   function setEpoch(index) {
     epoch = index
-    tryBg(index)
+    if (index === 0) tryBg(0)
     light = { phase: 'green', t: 0, step: 0 }
-    gagIn = rand(10, 15)
+    gagIn = nextGagWait()
+    lightNote = null
     if (w > 40) populate()
+  }
+
+  function setVideo(on) {
+    const next = !!on
+    if (next === videoOn) return
+    videoOn = next
+    if (epoch === 0 && w > 40) populate()
+  }
+
+  function setLook(x, y) {
+    lookTarget.x = clamp(x, -1, 1)
+    lookTarget.y = clamp(y, -1, 1)
   }
 
   function setPaused(v) {
@@ -178,6 +227,10 @@ export function createCityScene(canvas, hooks = {}) {
     const chosen = kind || pick(ROAD[epoch])
     const cruise =
       (chosen === 'trolley' || chosen === 'ebus' ? rand(38, 55) : chosen === 'carriage' ? rand(32, 48) : rand(55, 88)) * s
+    let color = pick(CAR_COLORS)
+    if (chosen === 'pobeda') color = Math.random() < 0.5 ? '#2d4a34' : '#e4d5b4'
+    if (chosen === 'volga') color = Math.random() < 0.5 ? '#1b1d22' : '#c9c4b4'
+    if (chosen === 'ebus') color = '#f0c31a'
     return {
       kind: 'vehicle',
       model: chosen,
@@ -191,7 +244,7 @@ export function createCityScene(canvas, hooks = {}) {
       phase: rand(0, 10),
       hop: 0,
       brake: false,
-      color: pick(CAR_COLORS),
+      color,
       bubble: null,
       cool: 0,
       box: null,
@@ -262,6 +315,11 @@ export function createCityScene(canvas, hooks = {}) {
     }
   }
 
+  function crowdSize() {
+    if (videoOn && epoch === 0) return w < 720 ? 2 : 3
+    return w < 720 ? 4 : 6
+  }
+
   function populate() {
     people.length = 0
     vehicles.length = 0
@@ -269,7 +327,7 @@ export function createCityScene(canvas, hooks = {}) {
     birds.length = 0
     props.length = 0
     dust.length = 0
-    const crowd = w < 720 ? 4 : 6
+    const crowd = crowdSize()
     for (let i = 0; i < crowd; i++) {
       const p = makePerson(false)
       p.x = (w / (crowd + 1)) * (i + 1)
@@ -277,6 +335,16 @@ export function createCityScene(canvas, hooks = {}) {
       p.speed = p.cruise
       people.push(p)
     }
+    const talker = makePerson(false)
+    talker.talker = true
+    talker.talkId = TALKER_ID[epoch]
+    talker.look = { ...TALKER[epoch] }
+    talker.x = w * 0.34
+    talker.dir = 1
+    talker.cruise *= 0.62
+    talker.speed = talker.cruise
+    talker.depth = 1.05
+    people.push(talker)
     const lineup = ROAD[epoch]
     lineup.forEach((model, i) => {
       const v = makeVehicle(false, model)
@@ -364,9 +432,144 @@ export function createCityScene(canvas, hooks = {}) {
     entity.bubble = { text, t }
   }
 
-  function triggerGag() {
+  function gagBusy() {
+    return people.some((p) => ['spill', 'gather', 'chase', 'ride', 'tangle', 'scroll', 'bonk'].includes(p.state))
+  }
+
+  function walkerOr(look) {
+    const found = people.find((p) => p.state === 'walk' && !p.talker && (!look || p.look.extra === look.extra))
+    if (found && look) found.look = { ...look }
+    if (found) return found
+    const made = makePerson(false)
+    made.look = { ...(look || pick(LOOKS[epoch])) }
+    made.x = rand(w * 0.28, w * 0.7)
+    made.y = layout().sideY
+    made.speed = made.cruise
+    people.push(made)
+    return made
+  }
+
+  function gagOranges() {
+    const p = walkerOr({ coat: '#3f4a3c', pants: '#2a3128', hat: 'flatcap', hatColor: '#4a4036', skin: '#d9a67e', extra: 'avoska' })
+    if (p.talker) return
+    p.state = 'spill'
+    p.stateT = 0
+    p.speed = 0
+    p.bonused = false
+    p.oranges = Array.from({ length: 7 }, () => ({
+      x: p.x + rand(-8, 8),
+      y: p.y - 36 * scale,
+      vx: rand(-180, 180) * scale,
+      vy: rand(-90, -20) * scale,
+      got: false,
+    }))
+    say(p, 'Апельсины!')
+  }
+
+  function gagPaper() {
+    const p = walkerOr({ coat: '#5c564c', pants: '#3e3a34', hat: 'fedora', hatColor: '#322c26', skin: '#e8b892', extra: null })
+    const paper = {
+      kind: 'gazette',
+      x: p.x,
+      y: p.y - 46 * scale,
+      vx: rand(150, 230) * scale * (Math.random() < 0.5 ? -1 : 1),
+      vy: -rand(70, 120) * scale,
+      rot: 0,
+      life: 6.5,
+      color: '#f7f4ea',
+    }
+    props.push(paper)
+    p.state = 'chase'
+    p.stateT = 0
+    p.goal = paper
+    p.bonused = false
+    p.speed = p.cruise * 1.7
+    say(p, 'Газета!')
+  }
+
+  function gagDogPigeon() {
+    const dir = Math.random() < 0.5 ? 1 : -1
+    const x = dir > 0 ? 20 : w - 20
+    birds.push({
+      x,
+      y: layout().sideY - 34 * scale,
+      dir,
+      speed: rand(78, 100) * scale,
+      phase: rand(0, 4),
+      hop: 0,
+      cool: 0,
+      low: true,
+      box: null,
+    })
+    const dog = makeAnimal('dog', x - dir * 48 * scale, dir, 108 * scale)
+    dog.chase = true
+    animals.push(dog)
+    const pioneers = people.filter((p) => p.state === 'walk' && !p.talker).slice(0, 2)
+    for (const p of pioneers) {
+      p.look = { coat: '#f4f1ea', pants: '#2a3864', hat: 'cap', hatColor: '#d7b15a', skin: '#f3c7a6', extra: 'pioneer' }
+      say(p, 'Голубь!')
+    }
+  }
+
+  function gagScooter() {
+    const p = makePerson(true)
+    p.look = { coat: '#f2c14e', pants: '#243044', hat: 'cap', hatColor: '#243044', skin: '#f0c29a', extra: 'scooter' }
+    p.dir = 1
+    p.x = w * 0.28
+    p.y = layout().sideY
+    p.state = 'ride'
+    p.cruise = 78 * scale
+    p.speed = p.cruise
+    p.bumpX = w * STREET.bump
+    p.bonused = false
+    people.push(p)
+  }
+
+  function gagCorgi() {
+    const p = makePerson(false)
+    p.look = { coat: '#f7f1ea', pants: '#c4556a', hat: null, skin: '#f3c7a6', dress: true, extra: 'coffee' }
+    p.x = rand(w * 0.32, w * 0.62)
+    p.y = layout().sideY
+    p.state = 'tangle'
+    p.stateT = 0
+    p.speed = 0
+    p.bonused = false
+    people.push(p)
+    for (let i = 0; i < 2; i++) {
+      const dog = makeAnimal('corgi', p.x, 1, 0)
+      dog.color = i ? '#e08a3c' : '#d9782f'
+      dog.host = p
+      dog.orbit = i * Math.PI
+      dog.baseY = layout().sideY
+      animals.push(dog)
+    }
+    say(p, 'Поводок!')
+  }
+
+  function gagPhone() {
+    const p = makePerson(true)
+    p.look = { coat: '#243044', pants: '#1b212b', hat: null, skin: '#e8b892', extra: 'phone' }
+    p.dir = 1
+    p.x = w * STREET.lamp - w * 0.16
+    p.y = layout().sideY
+    p.state = 'scroll'
+    p.lamp = w * STREET.lamp
+    p.speed = p.cruise
+    p.bonused = false
+    people.push(p)
+    say(p, 'Секунду...')
+  }
+
+  function triggerGag(force) {
+    if (epoch > 0) {
+      if (force == null && gagBusy()) return
+      const gags = epoch === 1 ? [gagOranges, gagPaper, gagDogPigeon] : [gagScooter, gagCorgi, gagPhone]
+      const index = typeof force === 'number' ? force % 3 : (Math.random() * 3) | 0
+      gags[index]()
+      return
+    }
     const roll = Math.random()
-    const walkers = people.filter((p) => p.state === 'walk')
+    const walkers = people.filter((p) => p.state === 'walk' && !p.talker)
     if (roll < 0.45 && walkers.length) {
       const p = pick(walkers)
       p.state = 'fall'
@@ -426,9 +629,32 @@ export function createCityScene(canvas, hooks = {}) {
     }
   }
 
+  function updateOranges(dt) {
+    const floor = layout().sideY
+    for (const p of people) {
+      if (!p.oranges) continue
+      for (const orange of p.oranges) {
+        if (orange.got) continue
+        orange.vy += 520 * scale * dt
+        orange.x += orange.vx * dt
+        orange.y += orange.vy * dt
+        if (orange.y > floor) {
+          orange.y = floor
+          orange.vy *= -0.28
+          orange.vx *= 0.86
+        }
+        if (orange.x < 10 || orange.x > w - 10) {
+          orange.vx *= -0.7
+          orange.x = clamp(orange.x, 10, w - 10)
+        }
+      }
+    }
+  }
+
   function updatePeople(dt) {
     for (const p of people) {
-      p.phase += dt * (p.state === 'walk' ? 7 : 2)
+      const stepping = p.state === 'walk' || p.state === 'chase' || p.state === 'gather' || p.state === 'ride' || p.state === 'scroll'
+      p.phase += dt * (stepping ? 8 : 2)
       p.stateT += dt
       if (p.bubble) {
         p.bubble.t -= dt
@@ -437,7 +663,100 @@ export function createCityScene(canvas, hooks = {}) {
       if (p.hop > 0) p.hop -= dt
       if (p.state === 'walk') {
         p.speed = p.cruise
+        if (p.talker) {
+          if (p.x < 48) p.dir = 1
+          if (p.x > w - 48) p.dir = -1
+        }
         p.x += p.dir * p.speed * dt
+      } else if (p.state === 'spill') {
+        if (p.stateT > 0.45) {
+          p.state = 'gather'
+          p.stateT = 0
+        }
+      } else if (p.state === 'gather') {
+        const loose = (p.oranges || []).filter((orange) => !orange.got)
+        if (!loose.length || p.stateT > 8) {
+          for (const orange of p.oranges || []) orange.got = true
+          p.state = 'walk'
+          p.oranges = null
+          say(p, 'Собрал!')
+        } else {
+          const target = loose.reduce((best, orange) => (Math.abs(orange.x - p.x) < Math.abs(best.x - p.x) ? orange : best))
+          p.dir = target.x >= p.x ? 1 : -1
+          p.speed = p.cruise * 1.7
+          p.x += p.dir * p.speed * dt
+          if (p.stateT > 0.7 && Math.abs(target.x - p.x) < 18 * scale) {
+            target.got = true
+            say(p, 'Мой!')
+          }
+        }
+      } else if (p.state === 'chase') {
+        const goal = p.goal
+        if (!goal || goal.life <= 0) {
+          p.state = 'walk'
+          p.goal = null
+        } else {
+          p.dir = goal.x >= p.x ? 1 : -1
+          p.speed = p.cruise * 1.8
+          p.x += p.dir * p.speed * dt
+          if (p.stateT > 1.1 && Math.abs(goal.x - p.x) < 22 * scale) {
+            goal.life = 0
+            p.goal = null
+            p.state = 'react'
+            p.stateT = 0
+            say(p, 'Поймал!')
+          }
+        }
+      } else if (p.state === 'ride') {
+        p.speed = p.cruise * 1.25
+        p.x += p.dir * p.speed * dt
+        const reached = p.dir > 0 ? p.x >= p.bumpX : p.x <= p.bumpX
+        if (reached) {
+          p.state = 'fall'
+          p.stateT = 0
+          p.slide = p.dir * 84 * scale
+          p.speed = 0
+          p.bonused = false
+          props.push({
+            kind: 'scooter',
+            x: p.x + p.dir * 18 * scale,
+            y: p.y - 12 * scale,
+            vx: p.dir * 120 * scale,
+            vy: -70 * scale,
+            rot: 0,
+            life: 2.8,
+            color: '#f2c14e',
+          })
+          p.look = { ...p.look, extra: null }
+          say(p, 'Ой!')
+        }
+      } else if (p.state === 'scroll') {
+        p.speed = p.cruise * 0.9
+        p.x += p.dir * p.speed * dt
+        if (p.dir > 0 && p.x >= p.lamp - 8 * scale) {
+          p.state = 'bonk'
+          p.stateT = 0
+          p.dir = -1
+          p.slide = -110 * scale
+          p.speed = 0
+          p.bonused = false
+          say(p, 'Ай, столб!')
+          puff(p.lamp, p.y - 28 * scale)
+        }
+      } else if (p.state === 'bonk') {
+        p.x += p.slide * dt
+        p.slide *= Math.pow(0.05, dt)
+        if (p.stateT > 0.6) {
+          p.state = 'walk'
+          p.speed = p.cruise
+        }
+      } else if (p.state === 'tangle') {
+        if (p.stateT > 4.8) {
+          p.state = 'walk'
+          p.speed = p.cruise
+          say(p, 'Ну и ну')
+          for (const animal of animals) if (animal.host === p) animal.host = null
+        }
       } else if (p.state === 'fall') {
         p.x += p.slide * dt
         p.slide *= Math.pow(0.05, dt)
@@ -468,7 +787,7 @@ export function createCityScene(canvas, hooks = {}) {
 
   function updateVehicles(dt) {
     const L = layout()
-    const lightX = w * 0.63
+    const lightX = w * STREET.stop
     for (const v of vehicles) {
       if (v.bubble) {
         v.bubble.t -= dt
@@ -516,6 +835,15 @@ export function createCityScene(canvas, hooks = {}) {
         if (a.bubble.t <= 0) a.bubble = null
       }
       if (a.cool > 0) a.cool -= dt
+      if (a.host) {
+        a.orbit = (a.orbit || 0) + dt * 2.8
+        const rad = (24 + Math.sin(time * 3 + a.orbit) * 12) * scale
+        a.x = a.host.x + Math.cos(a.orbit) * rad
+        a.y = a.host.baseY || a.baseY
+        a.phase += dt * 14
+        if (a.host.state !== 'tangle') a.host = null
+        continue
+      }
       if (a.species !== 'duck') {
         a.vy += 700 * scale * dt
         a.y += a.vy * dt
@@ -545,8 +873,35 @@ export function createCityScene(canvas, hooks = {}) {
   }
 
   function updateProps(dt) {
+    const floor = layout().sideY
     for (const p of props) {
       p.life -= dt
+      if (p.kind === 'gazette') {
+        p.vy += 26 * scale * dt
+        p.vx += Math.sin(time * 5 + p.x * 0.01) * 36 * dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.rot = Math.sin(time * 7) * 0.45
+        const paperFloor = floor - 20 * scale
+        if (p.y > paperFloor) {
+          p.y = paperFloor
+          p.vy = -Math.abs(p.vy) * 0.45 - 8
+          p.vx *= 0.94
+        }
+        continue
+      }
+      if (p.kind === 'scooter') {
+        p.vy += 90 * scale * dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.rot += dt * 6
+        if (p.y > floor - 4 * scale) {
+          p.y = floor - 4 * scale
+          p.vy *= -0.25
+          p.vx *= 0.8
+        }
+        continue
+      }
       p.vy += 90 * scale * dt
       p.x += p.vx * dt
       p.y += p.vy * dt
@@ -565,6 +920,7 @@ export function createCityScene(canvas, hooks = {}) {
   function cull() {
     for (let i = people.length - 1; i >= 0; i--) {
       const p = people[i]
+      if (p.talker) continue
       if (p.state === 'walk' && (p.x < -80 || p.x > w + 80)) people.splice(i, 1)
     }
     for (let i = vehicles.length - 1; i >= 0; i--) {
@@ -603,6 +959,14 @@ export function createCityScene(canvas, hooks = {}) {
     if (paused) return
     if (w < 40) return
     time += dt
+    look.x += (lookTarget.x - look.x) * Math.min(1, dt * 3)
+    look.y += (lookTarget.y - look.y) * Math.min(1, dt * 3)
+    if (ambientCool > 0) ambientCool -= dt
+    if (lightCool > 0) lightCool -= dt
+    if (lightNote) {
+      lightNote.t -= dt
+      if (lightNote.t <= 0) lightNote = null
+    }
     for (const c of clouds) {
       c.x += c.v * dt
       if (c.x > 1.3) c.x = -0.3
@@ -613,10 +977,11 @@ export function createCityScene(canvas, hooks = {}) {
     updateAnimals(dt)
     updateBirds(dt)
     updateProps(dt)
+    updateOranges(dt)
     cull()
 
-    const crowd = w < 720 ? 4 : 6
-    if (people.filter((p) => p.x > -40 && p.x < w + 40).length < crowd) spawnPerson()
+    const crowd = crowdSize()
+    if (people.filter((p) => !p.talker && p.x > -40 && p.x < w + 40).length < crowd) spawnPerson()
     const roads = vehicles.filter((v) => v.model !== 'catamaran')
     if (roads.length < ROAD[epoch].length) spawnRoad()
     if (epoch === 2) {
@@ -636,8 +1001,18 @@ export function createCityScene(canvas, hooks = {}) {
     }
     gagIn -= dt
     if (gagIn <= 0) {
-      gagIn = rand(10, 15)
+      gagIn = nextGagWait()
       triggerGag()
+    }
+    lineIn -= dt
+    if (lineIn <= 0) {
+      lineIn = rand(4.2, 7)
+      const talker = people.find((p) => p.talker && !p.bubble && p.state === 'walk')
+      if (talker && Math.random() < 0.4) say(talker, 'Есть минута?', 2.2)
+      else {
+        const pool = people.filter((p) => p.state === 'walk' && !p.bubble && !p.talker)
+        if (pool.length) say(pick(pool), pick(LINES[epoch]), 2.1)
+      }
     }
 
     if (epoch === 0) {
@@ -662,57 +1037,109 @@ export function createCityScene(canvas, hooks = {}) {
     return box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h
   }
 
+  function markFor() {
+    return epoch === 0 ? '📜' : '⚖️'
+  }
+
   function pointer(x, y) {
     const hits = []
     for (const p of people) if (inside(p.box, x, y)) hits.push(p)
     for (const v of vehicles) if (inside(v.box, x, y)) hits.push(v)
     for (const a of animals) if (inside(a.box, x, y)) hits.push(a)
     for (const b of birds) if (inside(b.box, x, y)) hits.push({ ...b, kind: 'bird', ref: b })
-    if (!hits.length) return null
     hits.sort((a, b) => (b.y || 0) - (a.y || 0))
     const hit = hits[0]
+    if (!hit) {
+      for (const box of signalBoxes) {
+        if (!inside(box, x, y)) continue
+        if (lightCool > 0) return { xp: 0, x, y }
+        lightCool = 1.2
+        const text = light.phase === 'red' ? 'Стой!' : light.phase === 'yellow' ? 'Жди!' : 'Иди!'
+        lightNote = { text, t: 1.5, x: box.x + box.w / 2, y: box.y }
+        return { xp: 5, mark: '⚖️', x: box.x + box.w / 2, y: box.y, sound: epoch === 1 ? 'bell' : 'notify' }
+      }
+      if (videoOn && epoch === 0) {
+        if (ambientCool > 0) return { xp: 0, x, y }
+        ambientCool = 1.05
+        return { xp: 5, mark: '📜', x, y, sound: pick(['bell', 'neigh', 'meow']) }
+      }
+      return null
+    }
     if (hit.kind === 'bird') {
       const b = hit.ref
-      if (b.cool > 0) return { xp: 0 }
+      if (b.cool > 0) return { xp: 0, x: b.x, y: b.y }
       b.cool = 2.5
       b.hop = 0.8
       b.speed *= 1.3
-      return { xp: 5, x: b.x, y: b.y, sound: 'bonus' }
+      return { xp: 5, mark: markFor(), x: b.x, y: b.y, sound: 'bonus' }
     }
     if (hit.kind === 'person') {
-      const fallen = hit.state === 'fall' || hit.state === 'down'
-      if (fallen && !hit.bonused) {
-        hit.bonused = true
-        hit.state = 'react'
-        hit.stateT = 0
-        hit.hop = 0.35
-        say(hit, 'Эге!')
-        puff(hit.x, hit.y - 10)
-        return { xp: 5, x: hit.x, y: hit.y - 60 * scale, sound: 'bonus' }
+      if (hit.talker) {
+        say(hit, 'Слушаю.')
+        return { talk: hit.talkId, x: hit.x, y: hit.y - 70 * scale, sound: 'ui', xp: 0 }
       }
-      if (!fallen && hit.state === 'walk') {
+      const event = ['fall', 'down', 'spill', 'gather', 'chase', 'bonk', 'tangle', 'ride'].includes(hit.state)
+      if (hit.state === 'ride' || hit.look.extra === 'scooter') {
+        hit.hop = 0.3
+        say(hit, 'Дзинь!')
+        if (!hit.bonused) {
+          hit.bonused = true
+          return { xp: 5, mark: '⚖️', x: hit.x, y: hit.y - 60 * scale, sound: 'ring' }
+        }
+        return { xp: 0, x: hit.x, y: hit.y, sound: 'ring' }
+      }
+      if (event && !hit.bonused) {
+        hit.bonused = true
+        if (hit.state === 'fall' || hit.state === 'down') {
+          hit.state = 'react'
+          hit.stateT = 0
+        }
+        hit.hop = 0.35
+        say(hit, 'Ой!')
+        puff(hit.x, hit.y - 10)
+        return { xp: 5, mark: markFor(), x: hit.x, y: hit.y - 60 * scale, sound: 'oy' }
+      }
+      if (hit.state === 'walk') {
         hit.state = 'react'
         hit.stateT = 0
         hit.speed = 0
-        say(hit, 'Здравствуйте!')
+        say(hit, pick(LINES[epoch]))
         return { xp: 0, x: hit.x, y: hit.y }
       }
-      return { xp: 0 }
+      return { xp: 0, x: hit.x, y: hit.y }
     }
     if (hit.kind === 'animal') {
-      if (hit.cool > 0) return { xp: 0 }
+      if (hit.cool > 0) return { xp: 0, x: hit.x, y: hit.y }
       hit.cool = 2.5
       if (hit.species !== 'duck') hit.vy = -160 * scale
+      const sound = hit.species === 'cat' ? 'meow' : hit.species === 'duck' ? 'bonus' : 'bark'
       say(hit, hit.species === 'cat' ? 'Мяу!' : hit.species === 'duck' ? 'Кря!' : 'Гав!')
-      return { xp: 5, x: hit.x, y: hit.y - 24 * scale, sound: 'bonus' }
+      return { xp: 5, mark: markFor(), x: hit.x, y: hit.y - 24 * scale, sound }
     }
     if (hit.kind === 'vehicle') {
-      if (hit.cool > 0) return { xp: 0 }
+      if (hit.cool > 0) return { xp: 0, x: hit.x, y: hit.y }
       hit.cool = 2.5
       hit.hop = 0.35
-      say(hit, hit.model === 'carriage' ? 'Но!' : hit.model === 'catamaran' ? 'Эй!' : 'Бип!')
-      hooks.sound?.(hit.model === 'carriage' ? 'bell' : hit.model === 'catamaran' ? 'ui' : 'horn', hit.model === 'catamaran' ? 0.5 : 0.85)
-      return { xp: 5, x: hit.x, y: hit.y - 40 * scale, sound: 'bonus' }
+      const lines = {
+        carriage: 'Но-о!',
+        trolley: 'Дзинь!',
+        ebus: 'Бип!',
+        catamaran: 'Эй, берег!',
+        pobeda: 'Посторонись!',
+        volga: 'Бип!',
+        car: 'Бип!',
+      }
+      const sounds = {
+        carriage: 'neigh',
+        trolley: 'trolley',
+        ebus: 'horn',
+        catamaran: 'ui',
+        pobeda: 'horn',
+        volga: 'horn',
+        car: 'horn',
+      }
+      say(hit, lines[hit.model] || 'Бип!')
+      return { xp: 5, mark: markFor(), x: hit.x, y: hit.y - 40 * scale, sound: sounds[hit.model] || 'horn' }
     }
     return null
   }
@@ -1061,19 +1488,26 @@ export function createCityScene(canvas, hooks = {}) {
   }
 
   function drawBackdrop() {
+    if (epoch === 1) {
+      drawEpoch1965(ctx, w, h, time, look)
+      return
+    }
+    if (epoch === 2) {
+      drawEpoch2026(ctx, w, h, time, look)
+      return
+    }
     const L = layout()
-    if (bgOk[epoch] && bgs[epoch]) {
-      drawCover(bgs[epoch])
+    if (bgOk[0] && bgs[0]) {
+      drawCover(bgs[0])
       return
     }
     drawSky()
     drawBlocks(L.base)
-    if (epoch === 0) drawRatusha(L.base)
-    else if (epoch === 1) drawGates(L.base)
-    else drawLibrary(L.base)
+    drawRatusha(L.base)
   }
 
   function drawGround() {
+    if (epoch > 0) return
     const L = layout()
     if (epoch === 2 && L.riverTop != null) {
       const y = L.riverTop
@@ -1160,51 +1594,65 @@ export function createCityScene(canvas, hooks = {}) {
   }
 
   function drawSignal() {
+    signalBoxes = []
     if (epoch === 0) return
     const L = layout()
-    const x = w * 0.63
-    const y = L.roadY
     const s = scale
-    ctx.strokeStyle = '#2a2e32'
-    ctx.lineWidth = 3 * s
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x, y - 78 * s)
-    ctx.stroke()
-    ctx.fillStyle = epoch === 1 ? '#2c3034' : '#121418'
-    roundPath(ctx, x - 8 * s, y - 92 * s, 16 * s, 40 * s, 3 * s)
-    ctx.fill()
-    const colors = [
-      ['red', '#ff4b3e'],
-      ['yellow', '#ffd15c'],
-      ['green', '#3dff86'],
-    ]
-    colors.forEach((c, i) => {
-      const on = light.phase === c[0]
-      const cy = y - 84 * s + i * 12 * s
-      ctx.fillStyle = on ? c[1] : '#3a3a3a'
-      if (epoch === 1) {
-        ctx.beginPath()
-        ctx.arc(x, cy, 4.2 * s, 0, Math.PI * 2)
-        ctx.fill()
-        if (on) {
-          ctx.fillStyle = c[1]
-          ctx.globalAlpha = 0.35
+    for (const spot of [0.36, 0.64]) {
+      const x = w * spot
+      const y = L.roadY
+      ctx.strokeStyle = '#2a2e32'
+      ctx.lineWidth = 3 * s
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x, y - 78 * s)
+      ctx.stroke()
+      ctx.fillStyle = epoch === 1 ? '#2c3034' : '#121418'
+      roundPath(ctx, x - 8 * s, y - 92 * s, 16 * s, 40 * s, 3 * s)
+      ctx.fill()
+      const colors = [
+        ['red', '#ff4b3e'],
+        ['yellow', '#ffd15c'],
+        ['green', '#3dff86'],
+      ]
+      colors.forEach((c, i) => {
+        const on = light.phase === c[0]
+        const cy = y - 84 * s + i * 12 * s
+        ctx.fillStyle = on ? c[1] : '#3a3a3a'
+        if (epoch === 1) {
           ctx.beginPath()
-          ctx.arc(x, cy, 9 * s, 0, Math.PI * 2)
+          ctx.arc(x, cy, 4.2 * s, 0, Math.PI * 2)
           ctx.fill()
-          ctx.globalAlpha = 1
+          if (on) {
+            ctx.fillStyle = c[1]
+            ctx.globalAlpha = 0.35
+            ctx.beginPath()
+            ctx.arc(x, cy, 9 * s, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.globalAlpha = 1
+          }
+        } else {
+          roundPath(ctx, x - 5 * s, cy - 3.5 * s, 10 * s, 6 * s, 1.5 * s)
+          ctx.fill()
+          if (on) {
+            ctx.globalAlpha = 0.28
+            ctx.fillStyle = c[1]
+            ctx.fillRect(x - 8 * s, cy - 5 * s, 16 * s, 9 * s)
+            ctx.globalAlpha = 1
+          }
         }
-      } else {
-        roundPath(ctx, x - 4 * s, cy - 3 * s, 8 * s, 6 * s, 1.5 * s)
-        ctx.fill()
-      }
-    })
+      })
+      signalBoxes.push({ x: x - 14 * s, y: y - 100 * s, w: 28 * s, h: 104 * s })
+    }
   }
 
   function drawPerson(p) {
     const s = scale * p.depth
-    const ang = fallAngle(p)
+    const ang = p.state === 'tangle'
+      ? Math.sin(time * 8) * 0.22
+      : p.state === 'bonk'
+        ? Math.sin(Math.min(1, p.stateT / 0.35) * Math.PI) * -0.6
+        : fallAngle(p)
     const hop = p.hop > 0 ? Math.sin((p.hop / 0.35) * Math.PI) * 8 * s : 0
     ctx.save()
     ctx.translate(p.x, p.y - hop)
@@ -1298,8 +1746,41 @@ export function createCityScene(canvas, hooks = {}) {
       ctx.arc(-6 * s, -38 * s, 2 * s, 0, Math.PI * 2)
       ctx.fill()
     }
+    if (p.look.extra === 'scooter' && (p.state === 'ride' || p.state === 'walk')) {
+      ctx.fillStyle = '#f2c14e'
+      roundPath(ctx, -10 * s, -8 * s, 24 * s, 5 * s, 2 * s)
+      ctx.fill()
+      ctx.fillStyle = '#1c140e'
+      ctx.fillRect(6 * s, -8 * s, 8 * s, 3 * s)
+      ctx.strokeStyle = '#222'
+      ctx.lineWidth = 1.6 * s
+      ctx.beginPath()
+      ctx.moveTo(8 * s, -8 * s)
+      ctx.lineTo(10 * s, -28 * s)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(-4 * s, -4 * s, 3.2 * s, 0, Math.PI * 2)
+      ctx.arc(12 * s, -4 * s, 3.2 * s, 0, Math.PI * 2)
+      ctx.fill()
+    }
     ctx.restore()
     if (p.bubble) bubble(headX(p), headY(p) - 14 * scale, p.bubble.text)
+    else if (p.talker) {
+      const hx = headX(p)
+      const hy = headY(p) - 18 * scale
+      const pulse = 0.8 + Math.sin(time * 4) * 0.2
+      ctx.save()
+      ctx.globalAlpha = pulse
+      ctx.fillStyle = '#e4b15a'
+      roundPath(ctx, hx - 22 * scale, hy - 9 * scale, 44 * scale, 16 * scale, 8 * scale)
+      ctx.fill()
+      ctx.fillStyle = '#1c140e'
+      ctx.font = `700 ${Math.round(9 * Math.max(0.8, scale))}px Manrope, sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('привет', hx, hy)
+      ctx.restore()
+    }
   }
 
   function headX(p) {
@@ -1475,56 +1956,59 @@ export function createCityScene(canvas, hooks = {}) {
   }
 
   function drawTrolley(s, v) {
-    ctx.strokeStyle = 'rgba(40,40,40,0.45)'
-    ctx.lineWidth = 1
-    const wire = -70 * s
+    const wire = -78 * s
+    ctx.strokeStyle = '#2c2c2c'
+    ctx.lineWidth = 1.5 * s
     ctx.beginPath()
-    ctx.moveTo(-120 * s, wire)
-    ctx.lineTo(160 * s, wire)
+    ctx.moveTo(6 * s, -40 * s)
+    ctx.lineTo(-4 * s, wire)
+    ctx.moveTo(22 * s, -40 * s)
+    ctx.lineTo(32 * s, wire)
     ctx.stroke()
-    ctx.fillStyle = '#f3e6c4'
-    roundPath(ctx, -52 * s, -36 * s, 104 * s, 26 * s, 5 * s)
+    ctx.fillStyle = '#1d4e86'
+    roundPath(ctx, -54 * s, -40 * s, 108 * s, 30 * s, 6 * s)
     ctx.fill()
-    ctx.fillStyle = '#a32020'
-    ctx.fillRect(-52 * s, -24 * s, 104 * s, 4 * s)
-    ctx.fillStyle = '#cfe8f4'
-    for (let i = 0; i < 4; i++) ctx.fillRect(-40 * s + i * 22 * s, -32 * s, 12 * s, 8 * s)
-    wheel(-30 * s, -8 * s, 6 * s, v.phase)
-    wheel(30 * s, -8 * s, 6 * s, v.phase)
-    ctx.strokeStyle = '#333'
-    ctx.beginPath()
-    ctx.moveTo(10 * s, -36 * s)
-    ctx.lineTo(4 * s, wire)
-    ctx.moveTo(24 * s, -36 * s)
-    ctx.lineTo(34 * s, wire)
-    ctx.stroke()
-    if (Math.sin(time * 20) > 0.92) {
+    ctx.fillStyle = '#2f7d46'
+    ctx.fillRect(-54 * s, -22 * s, 108 * s, 4 * s)
+    ctx.fillStyle = '#f0c14a'
+    ctx.fillRect(-54 * s, -18 * s, 108 * s, 8 * s)
+    ctx.fillStyle = '#d5eef8'
+    for (let i = 0; i < 5; i++) ctx.fillRect(-46 * s + i * 20 * s, -36 * s, 14 * s, 10 * s)
+    ctx.fillStyle = '#f7f1e4'
+    ctx.fillRect(-50 * s, -40 * s, 14 * s, 7 * s)
+    ctx.fillStyle = '#1c140e'
+    ctx.font = `700 ${5 * s}px Manrope, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.fillText('1', -43 * s, -35 * s)
+    wheel(-32 * s, -8 * s, 6.5 * s, v.phase)
+    wheel(32 * s, -8 * s, 6.5 * s, v.phase)
+    if (Math.sin(time * 18) > 0.9) {
       ctx.fillStyle = '#ffe08a'
       ctx.beginPath()
-      ctx.arc(4 * s, wire, 3 * s, 0, Math.PI * 2)
+      ctx.arc(-4 * s, wire, 2.4 * s, 0, Math.PI * 2)
       ctx.fill()
     }
     if (v.brake) {
       ctx.fillStyle = '#ff5a4a'
-      ctx.fillRect(-52 * s, -18 * s, 5 * s, 4 * s)
+      ctx.fillRect(-54 * s, -16 * s, 6 * s, 4 * s)
     }
   }
 
   function drawBus(s, v, electric) {
-    ctx.fillStyle = electric ? '#f7faf8' : v.color
-    roundPath(ctx, -58 * s, -38 * s, 116 * s, 28 * s, 6 * s)
+    ctx.fillStyle = electric ? '#ffd21f' : v.color
+    roundPath(ctx, -58 * s, -40 * s, 116 * s, 30 * s, 7 * s)
     ctx.fill()
-    ctx.fillStyle = electric ? '#1f8a72' : '#333'
-    ctx.fillRect(-58 * s, -26 * s, 116 * s, 5 * s)
-    ctx.fillStyle = '#d5f0ea'
-    for (let i = 0; i < 5; i++) ctx.fillRect(-48 * s + i * 20 * s, -34 * s, 12 * s, 8 * s)
+    ctx.fillStyle = electric ? '#1a1c20' : '#333'
+    ctx.fillRect(-58 * s, -24 * s, 116 * s, 5 * s)
+    ctx.fillStyle = electric ? '#16324a' : '#d5f0ea'
+    for (let i = 0; i < 5; i++) ctx.fillRect(-48 * s + i * 20 * s, -36 * s, 14 * s, 10 * s)
     wheel(-32 * s, -8 * s, 6.5 * s, v.phase)
     wheel(34 * s, -8 * s, 6.5 * s, v.phase)
     if (electric) {
-      ctx.fillStyle = '#1f8a72'
+      ctx.fillStyle = '#1a1c20'
       ctx.font = `700 ${8 * s}px Manrope, sans-serif`
       ctx.textAlign = 'center'
-      ctx.fillText('Э', 40 * s, -14 * s)
+      ctx.fillText('МАЗ', 34 * s, -14 * s)
     }
     if (v.brake) {
       ctx.fillStyle = '#ff5a4a'
@@ -1577,6 +2061,35 @@ export function createCityScene(canvas, hooks = {}) {
       ctx.fill()
       ctx.fillStyle = '#e2a03a'
       ctx.fillRect(9 * s, -7 * s, 4 * s, 2 * s)
+    } else if (a.species === 'corgi') {
+      const leg = Math.sin(a.phase) * 2 * s
+      ctx.strokeStyle = '#6a3a1c'
+      ctx.lineWidth = 1.6 * s
+      ctx.beginPath()
+      ctx.moveTo(-6 * s, -2 * s)
+      ctx.lineTo(-7 * s, 2 * s + leg)
+      ctx.moveTo(6 * s, -2 * s)
+      ctx.lineTo(7 * s, 2 * s - leg)
+      ctx.stroke()
+      ctx.fillStyle = a.color
+      ctx.beginPath()
+      ctx.ellipse(0, -7 * s, 12 * s, 5.2 * s, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.ellipse(10 * s, -11 * s, 4.2 * s, 3.4 * s, 0.2, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.moveTo(7 * s, -13 * s)
+      ctx.lineTo(8 * s, -18 * s)
+      ctx.lineTo(11 * s, -12 * s)
+      ctx.moveTo(12 * s, -12 * s)
+      ctx.lineTo(15 * s, -17 * s)
+      ctx.lineTo(14 * s, -11 * s)
+      ctx.fill()
+      ctx.fillStyle = '#f4efe6'
+      ctx.beginPath()
+      ctx.ellipse(-1 * s, -6 * s, 5 * s, 3 * s, 0, 0, Math.PI * 2)
+      ctx.fill()
     } else {
       const leg = Math.sin(a.phase) * 3 * s
       ctx.strokeStyle = '#3a2a22'
@@ -1642,11 +2155,38 @@ export function createCityScene(canvas, hooks = {}) {
     ctx.save()
     ctx.translate(p.x, p.y)
     ctx.rotate(p.rot)
-    if (p.kind === 'paper') {
+    if (p.kind === 'gazette') {
+      ctx.fillStyle = '#f7f4ea'
+      ctx.fillRect(-18 * scale, -12 * scale, 36 * scale, 24 * scale)
+      ctx.fillStyle = '#a32020'
+      ctx.fillRect(-18 * scale, -12 * scale, 36 * scale, 7 * scale)
+      ctx.fillStyle = '#fff'
+      ctx.font = `700 ${Math.max(6, 4.2 * scale)}px Manrope, sans-serif`
+      ctx.textAlign = 'center'
+      ctx.fillText('СОВ. БЕЛОРУССИЯ', 0, -7 * scale)
+      ctx.fillStyle = '#1c140e'
+      ctx.fillRect(-14 * scale, -2 * scale, 28 * scale, 1)
+      ctx.fillRect(-14 * scale, 2 * scale, 20 * scale, 1)
+      ctx.fillRect(-14 * scale, 6 * scale, 24 * scale, 1)
+    } else if (p.kind === 'paper') {
       ctx.fillStyle = p.color
       ctx.fillRect(-7 * scale, -5 * scale, 14 * scale, 10 * scale)
       ctx.strokeStyle = '#c9c2b4'
       ctx.strokeRect(-7 * scale, -5 * scale, 14 * scale, 10 * scale)
+    } else if (p.kind === 'scooter') {
+      ctx.fillStyle = '#f2c14e'
+      ctx.fillRect(-12 * scale, -2 * scale, 22 * scale, 4 * scale)
+      ctx.strokeStyle = '#222'
+      ctx.lineWidth = 1.5 * scale
+      ctx.beginPath()
+      ctx.moveTo(4 * scale, -2 * scale)
+      ctx.lineTo(8 * scale, -14 * scale)
+      ctx.stroke()
+      ctx.fillStyle = '#1c140e'
+      ctx.beginPath()
+      ctx.arc(-8 * scale, 2 * scale, 3 * scale, 0, Math.PI * 2)
+      ctx.arc(8 * scale, 2 * scale, 3 * scale, 0, Math.PI * 2)
+      ctx.fill()
     } else {
       ctx.fillStyle = p.color || '#222'
       ctx.fillRect(-6 * scale, -8 * scale, 12 * scale, 8 * scale)
@@ -1666,25 +2206,46 @@ export function createCityScene(canvas, hooks = {}) {
     ctx.globalAlpha = 1
   }
 
+  function drawOranges() {
+    for (const person of people) {
+      if (!person.oranges) continue
+      for (const orange of person.oranges) {
+        if (orange.got) continue
+        ctx.fillStyle = '#f08a1a'
+        ctx.beginPath()
+        ctx.arc(orange.x, orange.y, 7.2 * scale, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#3f6e2e'
+        ctx.fillRect(orange.x - 0.8 * scale, orange.y - 7 * scale, 1.6 * scale, 3 * scale)
+      }
+    }
+  }
+
+  function drawLeashes() {
+    ctx.strokeStyle = '#c4553a'
+    ctx.lineWidth = 1.2 * scale
+    for (const animal of animals) {
+      if (!animal.host) continue
+      ctx.beginPath()
+      ctx.moveTo(animal.host.x, animal.host.y - 28 * scale)
+      ctx.quadraticCurveTo((animal.host.x + animal.x) / 2, animal.y - 36 * scale, animal.x, animal.y - 8 * scale)
+      ctx.stroke()
+    }
+  }
+
   function draw() {
     ctx.clearRect(0, 0, w, h)
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
-    drawBackdrop()
-    drawGround()
-    drawLamps()
-    if (epoch === 1) {
-      ctx.strokeStyle = 'rgba(60,60,60,0.35)'
-      ctx.lineWidth = 1
-      const y = layout().roadY - 78 * scale
-      ctx.beginPath()
-      ctx.moveTo(0, y)
-      ctx.lineTo(w, y)
-      ctx.moveTo(0, y + 5 * scale)
-      ctx.lineTo(w, y + 5 * scale)
-      ctx.stroke()
+    const film = videoOn && epoch === 0
+    if (!film) {
+      drawBackdrop()
+      if (epoch === 0) {
+        drawGround()
+        drawLamps()
+      }
     }
-    drawSignal()
+    if (epoch > 0) drawSignal()
     const order = [
       ...animals.map((a) => ({ y: a.y, draw: () => drawAnimal(a) })),
       ...people.map((p) => ({ y: p.y, draw: () => drawPerson(p) })),
@@ -1693,7 +2254,10 @@ export function createCityScene(canvas, hooks = {}) {
     for (const item of order) item.draw()
     for (const b of birds) drawBird(b)
     for (const p of props) drawProp(p)
+    drawOranges()
+    drawLeashes()
     drawDust()
+    if (lightNote) bubble(lightNote.x, lightNote.y - 8 * scale, lightNote.text)
   }
 
   const observer = new ResizeObserver(() => resize())
@@ -1703,5 +2267,5 @@ export function createCityScene(canvas, hooks = {}) {
   tryBg(1)
   tryBg(2)
 
-  return { setEpoch, resize, update, draw, pointer, setPaused }
+  return { setEpoch, resize, update, draw, pointer, setPaused, setVideo, setLook, playGag: (index) => triggerGag(index) }
 }

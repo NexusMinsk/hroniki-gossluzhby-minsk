@@ -92,7 +92,7 @@ export function createAudio() {
     if (engine.dead || engine.muted || !engine.ctx) return
     resume()
     const now = performance.now()
-    const gap = { hoof: 120, engine: 180, bell: 400, horn: 250, notify: 300 }[name] || 0
+    const gap = { hoof: 120, engine: 180, bell: 400, horn: 250, notify: 300, neigh: 280, meow: 220, bark: 180, trolley: 260, ring: 160, oy: 200 }[name] || 0
     if (gap && engine.last[name] && now - engine.last[name] < gap) return
     engine.last[name] = now
     const peak = (v) => v * gain
@@ -174,6 +174,65 @@ export function createAudio() {
     else if (name === 'notify') {
       tone(1568, 'sine', 0.005, 0.07, peak(0.035), engine.ambient)
       setTimeout(() => tone(1975, 'sine', 0.005, 0.1, peak(0.03), engine.ambient), 90)
+    } else if (name === 'neigh') {
+      const t = engine.ctx.currentTime
+      const o = engine.ctx.createOscillator()
+      const g = engine.ctx.createGain()
+      const filter = engine.ctx.createBiquadFilter()
+      o.type = 'sawtooth'
+      o.frequency.setValueAtTime(190, t)
+      o.frequency.linearRampToValueAtTime(440, t + 0.16)
+      o.frequency.linearRampToValueAtTime(150, t + 0.55)
+      filter.type = 'lowpass'
+      filter.frequency.value = 900
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(peak(0.07), t + 0.04)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.58)
+      o.connect(filter)
+      filter.connect(g)
+      g.connect(engine.master)
+      o.start(t)
+      o.stop(t + 0.62)
+      noiseBurst(0.12, 480, 0.7, peak(0.04))
+    } else if (name === 'meow') {
+      const t = engine.ctx.currentTime
+      const o = engine.ctx.createOscillator()
+      const g = engine.ctx.createGain()
+      o.type = 'triangle'
+      o.frequency.setValueAtTime(680, t)
+      o.frequency.exponentialRampToValueAtTime(1460, t + 0.12)
+      o.frequency.exponentialRampToValueAtTime(480, t + 0.4)
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(peak(0.07), t + 0.03)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42)
+      o.connect(g)
+      g.connect(engine.master)
+      o.start(t)
+      o.stop(t + 0.45)
+    } else if (name === 'bark') {
+      noiseBurst(0.07, 420, 0.8, peak(0.15))
+      tone(210, 'square', 0.004, 0.05, peak(0.03))
+      setTimeout(() => noiseBurst(0.06, 360, 0.8, peak(0.11)), 130)
+    } else if (name === 'trolley') {
+      tone(880, 'sine', 0.004, 0.22, peak(0.07))
+      setTimeout(() => tone(1175, 'sine', 0.004, 0.28, peak(0.06)), 170)
+    } else if (name === 'ring') {
+      tone(1568, 'sine', 0.002, 0.1, peak(0.055))
+      setTimeout(() => tone(1760, 'sine', 0.002, 0.14, peak(0.045)), 110)
+    } else if (name === 'oy') {
+      const t = engine.ctx.currentTime
+      const o = engine.ctx.createOscillator()
+      const g = engine.ctx.createGain()
+      o.type = 'triangle'
+      o.frequency.setValueAtTime(540, t)
+      o.frequency.exponentialRampToValueAtTime(170, t + 0.22)
+      g.gain.setValueAtTime(0.0001, t)
+      g.gain.exponentialRampToValueAtTime(peak(0.08), t + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26)
+      o.connect(g)
+      g.connect(engine.master)
+      o.start(t)
+      o.stop(t + 0.28)
     } else if (name === 'teleport') {
       const t = engine.ctx.currentTime
       const o = engine.ctx.createOscillator()

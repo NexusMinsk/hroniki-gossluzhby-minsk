@@ -8,6 +8,7 @@ import '@fontsource/manrope/600.css'
 import '@fontsource/manrope/700.css'
 import './style.css'
 import { CHAIN, EPOCHS, HERO, evolutionRows } from './epochs.js'
+import { DIALOGUES } from './dialogues.js'
 import { createAudio } from './audio.js'
 import { createCityScene } from './cityScene.js'
 import { createEffects } from './effects.js'
@@ -52,6 +53,8 @@ const state = {
   chain: [null, null, null],
   pool: [],
   shake: false,
+  talk: null,
+  talkSeen: {},
 }
 
 const soundIcon = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>`
@@ -106,14 +109,14 @@ function applyEpoch(index) {
   audio.setEpoch(index)
 }
 
-function grant(amount, x, y) {
+function grant(amount, x, y, mark = '📜') {
   if (!amount) return
   state.xp += amount
   ui.xp.textContent = String(state.xp)
   if (x == null) return
   const floater = document.createElement('div')
   floater.className = 'floater'
-  floater.textContent = `+${amount} 📜`
+  floater.textContent = `+${amount} ${mark}`
   floater.style.left = `${x}px`
   floater.style.top = `${y}px`
   document.body.appendChild(floater)
@@ -454,6 +457,8 @@ function onCheck(element) {
 }
 
 function replay() {
+  closeTalk(false)
+  state.talkSeen = {}
   state.xp = 0
   state.step = 0
   state.busy = false
@@ -463,8 +468,71 @@ function replay() {
   enterPhase('title')
 }
 
+function closeTalk(finished) {
+  const id = state.talk?.id
+  state.talk = null
+  scene.setPaused(false)
+  renderTalk()
+  if (finished && id && !state.talkSeen[id]) {
+    state.talkSeen[id] = true
+    grant(10, window.innerWidth / 2, 96, state.epoch === 0 ? '📜' : '⚖️')
+    audio.play('correct')
+    setMood('smile', 1.6)
+  }
+}
+
+function renderTalk() {
+  const root = document.querySelector('#talk')
+  const talk = state.talk
+  if (!root) return
+  if (!talk) {
+    root.hidden = true
+    return
+  }
+  root.hidden = false
+  root.querySelector('#talk-kicker').textContent = talk.kicker
+  root.querySelector('#talk-title').textContent = talk.title
+  const log = root.querySelector('#talk-log')
+  log.innerHTML = talk.lines
+    .slice(0, talk.shown)
+    .map(
+      (line) => `
+      <p class="talk-line ${line.who === 'adam' ? 'is-adam' : ''}">
+        <b>${esc(line.name)}</b>
+        <span>${esc(line.text)}</span>
+      </p>`,
+    )
+    .join('')
+  const next = root.querySelector('#talk-next')
+  next.textContent = talk.shown >= talk.lines.length ? 'Закончить разговор' : 'Дальше'
+  log.scrollTop = log.scrollHeight
+}
+
+function openTalk(id) {
+  const data = DIALOGUES[id]
+  if (!data || state.talk) return
+  state.talk = { ...data, lines: data.lines, shown: 1 }
+  scene.setPaused(true)
+  setMood('think', 1.2)
+  renderTalk()
+}
+
+function advanceTalk() {
+  if (!state.talk) return
+  if (state.talk.shown < state.talk.lines.length) {
+    state.talk.shown += 1
+    const line = state.talk.lines[state.talk.shown - 1]
+    setMood(line.who === 'adam' ? 'smile' : 'think', 1.3)
+    audio.play('ui')
+    renderTalk()
+    return
+  }
+  closeTalk(true)
+}
+
 async function warpTo(next) {
   if (state.busy) return
+  closeTalk(false)
   state.busy = true
   setMood('surprise', 0)
   audio.play('teleport')
@@ -531,16 +599,32 @@ desk.addEventListener('click', (event) => {
 })
 
 city.addEventListener('pointerdown', (event) => {
+  if (state.talk) return
   audio.unlock()
   const rect = city.getBoundingClientRect()
   const hit = scene.pointer(event.clientX - rect.left, event.clientY - rect.top)
   if (!hit) return
+  if (hit.talk) openTalk(hit.talk)
   if (hit.sound) audio.play(hit.sound)
   if (hit.xp) {
-    grant(hit.xp, rect.left + hit.x, rect.top + hit.y)
+    grant(hit.xp, rect.left + hit.x, rect.top + hit.y, hit.mark || '📜')
     setMood('smile', 1.1)
     effects.burst(rect.left + hit.x, rect.top + hit.y, 'gold')
   }
+})
+
+city.addEventListener('pointermove', (event) => {
+  const rect = city.getBoundingClientRect()
+  scene.setLook((event.clientX - rect.left) / rect.width * 2 - 1, (event.clientY - rect.top) / rect.height * 2 - 1)
+})
+city.addEventListener('pointerleave', () => scene.setLook(0, 0))
+
+document.querySelector('#talk').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-talk]')
+  if (!button) return
+  audio.unlock()
+  if (button.dataset.talk === 'next') advanceTalk()
+  else closeTalk(false)
 })
 
 ui.mute.addEventListener('click', () => {
@@ -550,6 +634,16 @@ ui.mute.addEventListener('click', () => {
 })
 
 window.addEventListener('keydown', (event) => {
+  if (state.talk) {
+    if (event.code === 'Escape') {
+      event.preventDefault()
+      closeTalk(false)
+    } else if ((event.code === 'Space' || event.code === 'Enter') && !event.repeat) {
+      event.preventDefault()
+      advanceTalk()
+    }
+    return
+  }
   if (event.code !== 'Space' && event.code !== 'Enter') return
   if (event.repeat || state.busy) return
   const active = document.activeElement
@@ -579,7 +673,38 @@ function frame(now) {
   requestAnimationFrame(frame)
 }
 
+const VIDEO_NAMES = ['эпоха 1.mp4', 'эпоха1.mp4', 'Эпоха 1.mp4', 'эпоха 1.webm', 'bg_epoch_1.mp4', 'epoch_1.mp4']
+
+function bootVideo() {
+  const video = document.querySelector('#epoch-video')
+  if (!video) return
+  let index = 0
+  const tryNext = () => {
+    if (index >= VIDEO_NAMES.length) {
+      document.body.classList.remove('has-video')
+      scene.setVideo(false)
+      return
+    }
+    video.src = `${import.meta.env.BASE_URL}assets/${encodeURIComponent(VIDEO_NAMES[index])}`
+    index += 1
+    video.load()
+  }
+  video.addEventListener('error', tryNext)
+  video.addEventListener('loadeddata', () => {
+    document.body.classList.add('has-video')
+    scene.setVideo(true)
+    if (!reduce) video.play().catch(() => {})
+  })
+  video.muted = true
+  video.loop = true
+  video.playsInline = true
+  tryNext()
+}
+
 paintMute()
 applyEpoch(0)
 enterPhase('title')
+bootVideo()
 requestAnimationFrame(frame)
+
+if (import.meta.env.DEV) window.__minsk = { scene, applyEpoch, openTalk }

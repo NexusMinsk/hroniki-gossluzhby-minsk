@@ -10,6 +10,7 @@
   <body data-epoch="1">
     <div id="app">
       <section id="stage">
+        <video id="epoch-video" muted loop playsinline autoplay aria-hidden="true"></video>
         <canvas id="city" aria-label="Губернский Минск, 1885 год"></canvas>
         <div class="vignette"></div>
         <div class="hud">
@@ -101,6 +102,17 @@
       <div class="warp-card">
         <p>Пульт времени</p>
         <div id="warp-year">1885</div>
+      </div>
+    </div>
+    <div id="talk" hidden>
+      <div class="talk-card" role="dialog" aria-modal="true" aria-labelledby="talk-title">
+        <p class="kicker" id="talk-kicker"></p>
+        <h2 id="talk-title"></h2>
+        <div id="talk-log"></div>
+        <div class="talk-actions">
+          <button type="button" class="act" id="talk-next" data-talk="next">Дальше</button>
+          <button type="button" class="ghost" id="talk-close" data-talk="close">Закрыть</button>
+        </div>
       </div>
     </div>
     <p id="status" class="sr-only"></p>
