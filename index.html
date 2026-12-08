@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1c140e" />
+    <title>Хроники Госслужбы: Минск</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%231c140e' width='32' height='32' rx='6'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='16' fill='%23e4b15a'%3E%D0%90%3C/text%3E%3C/svg%3E" />
+  </head>
+  <body data-epoch="1">
+    <div id="app">
+      <section id="stage">
+        <canvas id="city" aria-label="Губернский Минск, 1885 год"></canvas>
+        <div class="vignette"></div>
+        <div class="hud">
+          <div class="who">
+            <div id="portrait" class="portrait costume-1 mood-neutral">
+              <svg viewBox="0 0 160 180" aria-hidden="true">
+                <circle cx="46" cy="86" r="8" fill="#e7b48c" />
+                <circle cx="114" cy="86" r="8" fill="#e7b48c" />
+                <g class="opt wear-1">
+                  <ellipse cx="80" cy="162" rx="64" ry="42" fill="#2a221c" />
+                  <path d="M58 130 L80 152 L102 130 L96 122 L80 134 L64 122 Z" fill="#f7f1e4" />
+                  <path d="M74 128 L80 154 L86 128 Z" fill="#6e1d22" />
+                </g>
+                <g class="opt wear-2">
+                  <ellipse cx="80" cy="162" rx="64" ry="42" fill="#4a5160" />
+                  <path d="M66 126 h28 l4 34 h-36 z" fill="#f4f0e6" />
+                  <path d="M78 128 L80 158 L84 128 Z" fill="#b42318" />
+                </g>
+                <g class="opt wear-3">
+                  <ellipse cx="80" cy="162" rx="64" ry="42" fill="#1e3f66" />
+                  <path d="M64 128 h32 v26 h-32 z" fill="#d7efe8" />
+                </g>
+                <rect x="70" y="106" width="20" height="20" rx="6" fill="#e7b48c" />
+                <circle cx="80" cy="78" r="34" fill="#f0c29a" />
+                <path d="M46 80c2-34 22-46 34-46s32 12 34 46c-8-16-20-20-34-20S54 64 46 80z" fill="#2a211c" />
+                <g class="opt burns">
+                  <rect x="49" y="88" width="7" height="16" rx="3" fill="#2a211c" />
+                  <rect x="104" y="88" width="7" height="16" rx="3" fill="#2a211c" />
+                </g>
+                <g class="opt mood-neutral" fill="none" stroke="#2a211c" stroke-width="2.4" stroke-linecap="round">
+                  <path d="M62 66q8-4 16 0" />
+                  <path d="M82 66q8-4 16 0" />
+                </g>
+                <g class="opt mood-smile" fill="none" stroke="#2a211c" stroke-width="2.4" stroke-linecap="round">
+                  <path d="M62 64q8-7 16 0" />
+                  <path d="M82 64q8-7 16 0" />
+                </g>
+                <g class="opt mood-surprise" fill="none" stroke="#2a211c" stroke-width="2.6" stroke-linecap="round">
+                  <path d="M62 62h16" />
+                  <path d="M82 62h16" />
+                </g>
+                <g class="opt mood-think" fill="none" stroke="#2a211c" stroke-width="2.4" stroke-linecap="round">
+                  <path d="M62 70q8-3 16-6" />
+                  <path d="M82 64q8 3 16 6" />
+                </g>
+                <ellipse cx="70" cy="80" rx="4" ry="4.6" fill="#241c16" />
+                <ellipse cx="92" cy="80" rx="4" ry="4.6" fill="#241c16" />
+                <circle cx="71.4" cy="78.6" r="1.2" fill="#fff" />
+                <circle cx="93.4" cy="78.6" r="1.2" fill="#fff" />
+                <g class="lids">
+                  <rect x="64" y="74" width="14" height="12" rx="4" fill="#f0c29a" />
+                  <rect x="84" y="74" width="14" height="12" rx="4" fill="#f0c29a" />
+                </g>
+                <g class="opt extra-2" fill="none" stroke="#241c16" stroke-width="1.7">
+                  <circle cx="70" cy="80" r="8" />
+                  <circle cx="92" cy="80" r="8" />
+                  <path d="M78 80h6" />
+                </g>
+                <path d="M80 84 v8 q-6 5 0 5" stroke="#d39a74" stroke-width="2" fill="none" stroke-linecap="round" />
+                <path class="opt extra-1" d="M66 96 q7 5 14 0 q7 5 14 0" stroke="#3a2a24" stroke-width="2" fill="none" stroke-linecap="round" />
+                <path class="opt mood-neutral" d="M70 102 q10 6 20 0" stroke="#a85b58" stroke-width="2.2" fill="none" stroke-linecap="round" />
+                <path class="opt mood-smile" d="M66 100 q14 14 28 0" stroke="#a85b58" stroke-width="2.4" fill="none" stroke-linecap="round" />
+                <ellipse class="opt mood-surprise" cx="80" cy="104" rx="6" ry="7" fill="#7a3030" />
+                <path class="opt mood-think" d="M70 104 h18" stroke="#a85b58" stroke-width="2.2" fill="none" stroke-linecap="round" />
+              </svg>
+            </div>
+            <div class="who-meta">
+              <strong>Адам Наркевич</strong>
+              <span id="role">Присяжный поверенный</span>
+              <span class="xp">📜 <b id="xp-num">0</b></span>
+            </div>
+          </div>
+          <div class="year-block">
+            <div id="year" class="year">1885</div>
+            <div id="place" class="place">Минская губерния</div>
+          </div>
+          <button id="mute" type="button" aria-label="Выключить звук" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z" />
+            </svg>
+          </button>
+        </div>
+      </section>
+      <section id="desk" aria-live="polite"></section>
+    </div>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <div id="flash" aria-hidden="true"></div>
+    <div id="warp" aria-hidden="true">
+      <div class="warp-card">
+        <p>Пульт времени</p>
+        <div id="warp-year">1885</div>
+      </div>
+    </div>
+    <p id="status" class="sr-only"></p>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

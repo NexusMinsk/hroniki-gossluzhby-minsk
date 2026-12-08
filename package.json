@@ -1,0 +1,17 @@
+{
+  "name": "hroniki-gossluzhby",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5317",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5317"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  },
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.2.5",
+    "@fontsource/manrope": "^5.2.5"
+  }
+}
