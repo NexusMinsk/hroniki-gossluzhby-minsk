@@ -65,7 +65,7 @@ button { cursor: pointer; }
 #app {
   height: 100dvh;
   display: grid;
-  grid-template-rows: minmax(128px, 44dvh) minmax(0, 1fr);
+  grid-template-rows: minmax(180px, 50dvh) minmax(0, 1fr);
 }
 body.finale #app { grid-template-rows: 1fr 0; }
 body.finale #desk { display: none; }
@@ -500,7 +500,7 @@ body[data-epoch="3"] .node.now { background: var(--gold); color: #1c140e; }
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
-  margin: 0.15rem 0 0.35rem;
+  margin: 0.05rem 0 0.2rem;
 }
 .evo-cards article {
   min-width: 0;
@@ -518,11 +518,11 @@ body[data-epoch="3"] .node.now { background: var(--gold); color: #1c140e; }
 .evo th, .evo td { padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(40, 24, 12, 0.08); }
 .evo th { font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: #6d5844; }
 .xp-line { font-size: 1rem; }
-.certificate { justify-content: flex-start; padding-top: 0.45rem; }
+.certificate { justify-content: flex-start; padding-top: 0.35rem; padding-bottom: 0.2rem; }
 .cert-actions { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: center; }
 .cert-actions .act { margin-top: 0.15rem; }
 .certificate h1 { font-size: clamp(1.55rem, 3vw, 2.15rem); margin-bottom: 0.2rem; }
-.certificate .lede { margin-bottom: 0.4rem; }
+.certificate .lede { margin-bottom: 0.25rem; }
 .certificate .evo th,
 .certificate .evo td { padding: 0.38rem 0.6rem; }
 .certificate .tip { color: inherit; margin-bottom: 0.2rem; }
@@ -807,9 +807,10 @@ body.quake #finale {
 }
 
 @media (max-height: 740px) {
-  #app { grid-template-rows: minmax(112px, 34dvh) minmax(0, 1fr); }
+  #app { grid-template-rows: minmax(160px, 42dvh) minmax(0, 1fr); }
   .doc-body { font-size: 0.8rem; }
   .node { padding: 0.22rem 0.5rem; }
+  .certificate .tip { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
