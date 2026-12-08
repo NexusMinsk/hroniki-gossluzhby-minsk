@@ -587,6 +587,70 @@ export function createAudio() {
     if (forcePlay && !engine.muted) el.play().catch(() => {})
   }
 
+  const SOVIET_EVERY = 20000
+  const soviet = { el: null, timer: 0 }
+
+  function sovietOn() {
+    return amb.on && !engine.muted && !amb.cave && engine.epoch === 1
+  }
+
+  function ensureSoviet() {
+    if (soviet.el) return soviet.el
+    const el = new Audio(`${import.meta.env.BASE_URL}assets/soviet-1965.mp3`)
+    el.preload = 'auto'
+    el.loop = false
+    el.volume = 1
+    el.setAttribute('playsinline', '')
+    el.setAttribute('webkit-playsinline', 'true')
+    el.setAttribute('aria-hidden', 'true')
+    el.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none'
+    document.body.appendChild(el)
+    soviet.el = el
+    return el
+  }
+
+  function stopSoviet() {
+    if (soviet.timer) {
+      window.clearInterval(soviet.timer)
+      soviet.timer = 0
+    }
+    if (!soviet.el) return
+    soviet.el.pause()
+    try { soviet.el.currentTime = 0 } catch { /* not seekable yet */ }
+  }
+
+  function playSoviet() {
+    if (!sovietOn()) return
+    const el = ensureSoviet()
+    try { el.currentTime = 0 } catch { /* not seekable yet */ }
+    el.volume = 1
+    el.play().catch(() => {})
+  }
+
+  function syncSoviet() {
+    if (!sovietOn()) {
+      stopSoviet()
+      return
+    }
+    if (soviet.timer) return
+    playSoviet()
+    soviet.timer = window.setInterval(playSoviet, SOVIET_EVERY)
+  }
+
+  function armSoviet() {
+    const el = ensureSoviet()
+    if (el.dataset.armed === '1') return
+    el.dataset.armed = '1'
+    const run = el.play()
+    const release = () => {
+      if (sovietOn()) return
+      el.pause()
+      try { el.currentTime = 0 } catch { /* not seekable yet */ }
+    }
+    if (run && typeof run.then === 'function') run.then(release, () => {})
+    else release()
+  }
+
   function playPhone(name) {
     const now = performance.now()
     const gap = { hoof: 900, engine: 2200, bell: 400, horn: 250, notify: 300, neigh: 280, meow: 220, bark: 180, trolley: 260, ring: 160, oy: 200 }[name] || 90
@@ -624,6 +688,8 @@ export function createAudio() {
       }
       amb.on = true
       syncAmbience(true)
+      armSoviet()
+      syncSoviet()
     },
     toggleMute() {
       engine.muted = !engine.muted
@@ -642,17 +708,20 @@ export function createAudio() {
         if (engine.muted) amb.el.pause()
         else if (amb.on) amb.el.play().catch(() => {})
       }
+      syncSoviet()
       return engine.muted
     },
     setEpoch(index) {
       engine.epoch = index
       amb.cave = false
       if (amb.el) syncAmbience(amb.on)
+      syncSoviet()
     },
     playCave() {
       amb.cave = true
       amb.on = true
       syncAmbience(true)
+      syncSoviet()
     },
     play,
   }
