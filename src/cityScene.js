@@ -71,6 +71,7 @@ export function createCityScene(canvas, hooks = {}) {
   let h = 200
   let scale = 1
   let time = 0
+  let caveOn = false
   let gagIn = rand(10, 15)
   let animalIn = rand(4, 8)
   let birdIn = rand(3, 6)
@@ -170,6 +171,7 @@ export function createCityScene(canvas, hooks = {}) {
   }
 
   function setEpoch(index) {
+    caveOn = false
     epoch = index
     if (index === 0) tryBg(0)
     light = { phase: 'green', t: 0, step: 0 }
@@ -192,6 +194,10 @@ export function createCityScene(canvas, hooks = {}) {
 
   function setPaused(v) {
     paused = v
+  }
+
+  function setCave(on) {
+    caveOn = !!on
   }
 
   function makePerson(atEdge) {
@@ -956,6 +962,10 @@ export function createCityScene(canvas, hooks = {}) {
   }
 
   function update(dt) {
+    if (caveOn) {
+      time += dt
+      return
+    }
     if (paused) return
     if (w < 40) return
     time += dt
@@ -1042,6 +1052,7 @@ export function createCityScene(canvas, hooks = {}) {
   }
 
   function pointer(x, y) {
+    if (caveOn) return null
     const hits = []
     for (const p of people) if (inside(p.box, x, y)) hits.push(p)
     for (const v of vehicles) if (inside(v.box, x, y)) hits.push(v)
@@ -2233,7 +2244,139 @@ export function createCityScene(canvas, hooks = {}) {
     }
   }
 
+  function drawCave() {
+    const s = Math.max(0.75, Math.min(w, h) / 340)
+    const sky = ctx.createLinearGradient(0, 0, 0, h)
+    sky.addColorStop(0, '#100c10')
+    sky.addColorStop(0.62, '#2c1c16')
+    sky.addColorStop(1, '#4a2c1c')
+    ctx.fillStyle = sky
+    ctx.fillRect(0, 0, w, h)
+
+    ctx.fillStyle = '#16110f'
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.lineTo(0, h * 0.34)
+    for (let x = 0; x <= w + 40; x += 42) {
+      const dip = 18 + ((x / 42) % 3) * 16
+      ctx.lineTo(x, h * 0.22 + dip)
+    }
+    ctx.lineTo(w, 0)
+    ctx.fill()
+
+    ctx.fillStyle = '#241816'
+    for (let x = 18; x < w; x += 54) {
+      const len = (22 + (x % 7) * 7) * s
+      ctx.beginPath()
+      ctx.moveTo(x - 7 * s, h * 0.2)
+      ctx.lineTo(x, h * 0.2 + len)
+      ctx.lineTo(x + 7 * s, h * 0.2)
+      ctx.fill()
+    }
+
+    const ground = h * 0.74
+    ctx.fillStyle = '#5a3a28'
+    ctx.beginPath()
+    ctx.moveTo(0, ground + 10)
+    ctx.quadraticCurveTo(w * 0.4, ground - 16, w, ground + 6)
+    ctx.lineTo(w, h)
+    ctx.lineTo(0, h)
+    ctx.fill()
+
+    const fx = w * 0.58
+    const fy = h * 0.8
+    const flick = 0.82 + Math.sin(time * 14) * 0.12 + Math.sin(time * 23) * 0.06
+    const glow = ctx.createRadialGradient(fx, fy, 4, fx, fy, 110 * s)
+    glow.addColorStop(0, `rgba(255, 176, 64, ${0.62 * flick})`)
+    glow.addColorStop(1, 'rgba(255, 120, 20, 0)')
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(fx, fy, 110 * s, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.strokeStyle = '#3a2414'
+    ctx.lineWidth = 5 * s
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(fx - 22 * s, fy + 8 * s)
+    ctx.lineTo(fx + 18 * s, fy - 2 * s)
+    ctx.moveTo(fx - 14 * s, fy - 4 * s)
+    ctx.lineTo(fx + 20 * s, fy + 8 * s)
+    ctx.stroke()
+
+    ctx.fillStyle = '#ffb03a'
+    ctx.beginPath()
+    ctx.moveTo(fx, fy - 30 * s * flick)
+    ctx.quadraticCurveTo(fx + 16 * s, fy - 6 * s, fx + 6 * s, fy + 6 * s)
+    ctx.quadraticCurveTo(fx, fy - 2 * s, fx - 8 * s, fy + 6 * s)
+    ctx.quadraticCurveTo(fx - 16 * s, fy - 8 * s, fx, fy - 30 * s * flick)
+    ctx.fill()
+    ctx.fillStyle = '#fff1c4'
+    ctx.beginPath()
+    ctx.moveTo(fx, fy - 16 * s * flick)
+    ctx.quadraticCurveTo(fx + 6 * s, fy - 4 * s, fx, fy + 2 * s)
+    ctx.quadraticCurveTo(fx - 6 * s, fy - 4 * s, fx, fy - 16 * s * flick)
+    ctx.fill()
+
+    drawCaveman(w * 0.24, h * 0.8, 1, s)
+    drawCaveman(w * 0.4, h * 0.83, -1, s * 0.92)
+    drawMammoth(w * 0.8, h * 0.7, s)
+  }
+
+  function drawCaveman(x, y, dir, s) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(dir, 1)
+    ctx.fillStyle = '#e7b48c'
+    ctx.beginPath()
+    ctx.arc(0, -48 * s, 8 * s, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#2a211c'
+    ctx.beginPath()
+    ctx.arc(0, -52 * s, 8 * s, Math.PI, 0)
+    ctx.fill()
+    ctx.fillStyle = '#6a4630'
+    ctx.beginPath()
+    ctx.moveTo(-12 * s, -38 * s)
+    ctx.lineTo(12 * s, -38 * s)
+    ctx.lineTo(16 * s, -8 * s)
+    ctx.lineTo(-16 * s, -8 * s)
+    ctx.fill()
+    ctx.fillStyle = '#3a2a22'
+    ctx.fillRect(12 * s, -46 * s, 4 * s, 30 * s)
+    ctx.beginPath()
+    ctx.arc(14 * s, -48 * s, 7 * s, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  function drawMammoth(x, y, s) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.fillStyle = '#241910'
+    ctx.beginPath()
+    ctx.ellipse(0, 0, 48 * s, 26 * s, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.ellipse(-32 * s, -16 * s, 16 * s, 13 * s, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#ead8b8'
+    ctx.lineWidth = 3 * s
+    ctx.beginPath()
+    ctx.moveTo(-42 * s, -6 * s)
+    ctx.quadraticCurveTo(-58 * s, 10 * s, -36 * s, 12 * s)
+    ctx.stroke()
+    ctx.fillStyle = '#241910'
+    ;[-26, -8, 12, 26].forEach((px) => ctx.fillRect(px * s, 16 * s, 8 * s, 22 * s))
+    ctx.restore()
+  }
+
   function draw() {
+    if (caveOn) {
+      ctx.clearRect(0, 0, w, h)
+      drawCave()
+      return
+    }
     ctx.clearRect(0, 0, w, h)
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
@@ -2267,5 +2410,5 @@ export function createCityScene(canvas, hooks = {}) {
   tryBg(1)
   tryBg(2)
 
-  return { setEpoch, resize, update, draw, pointer, setPaused, setVideo, setLook, playGag: (index) => triggerGag(index) }
+  return { setEpoch, resize, update, draw, pointer, setPaused, setVideo, setLook, setCave, playGag: (index) => triggerGag(index) }
 }

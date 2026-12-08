@@ -48,6 +48,10 @@ const state = {
   quizLocked: false,
   quizFirst: true,
   quizPicked: null,
+  fixed: [],
+  repairOrder: [],
+  home: null,
+  cave: false,
   quizOptions: [],
   hint: '',
   chain: [null, null, null],
@@ -67,6 +71,19 @@ function esc(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 }
+
+const REPAIR = [
+  { id: 'cell', name: 'Батарея', verb: 'Вставить батарею' },
+  { id: 'wire', name: 'Провод', verb: 'Прижать провод' },
+  { id: 'lamp', name: 'Лампа', verb: 'Вкрутить лампу' },
+  { id: 'screw', name: 'Винт', verb: 'Затянуть винт' },
+]
+
+const HOMES = [
+  { epoch: 0, year: 1885, title: '1885, губернский Минск', text: 'Сургуч, пролётка и вечер, в котором никто не требует токен.' },
+  { epoch: 1, year: 1965, title: '1965, Ворота Минска', text: 'Троллейбус, газета и площадь, где часы ещё золотые.' },
+  { epoch: 2, year: 2026, title: '2026, Немига', text: 'Набережная, кофе и подпись, которая ставится с телефона.' },
+]
 
 function shuffle(list) {
   const copy = [...list]
@@ -136,6 +153,10 @@ function statusFor() {
   if (state.phase === 'quiz') return 'Мини-дело. Выберите ответ.'
   if (state.phase === 'remote') return 'Найден пульт времени.'
   if (state.phase === 'chain') return 'Соберите цепочку профессии.'
+  if (state.phase === 'repair') return 'Починка пульта. Узлы строго по порядку.'
+  if (state.phase === 'choose') return 'Выберите, в какой эпохе остаться.'
+  if (state.phase === 'stay') return `Минск, ${state.home?.year}. Кажется, получилось.`
+  if (state.phase === 'cave') return 'Пещера. Пульт отправил Адама до всяких кодексов.'
   return 'Карточка эволюции юриста.'
 }
 
@@ -176,6 +197,10 @@ function view(epoch) {
   if (state.phase === 'quiz') return quizView(epoch)
   if (state.phase === 'remote') return remoteView(epoch)
   if (state.phase === 'chain') return chainView(epoch)
+  if (state.phase === 'repair') return repairView()
+  if (state.phase === 'choose') return chooseView()
+  if (state.phase === 'stay') return stayView()
+  if (state.phase === 'cave') return caveView()
   return cardView()
 }
 
@@ -328,8 +353,9 @@ function cardView() {
         </table>
       </div>
       <p class="xp-line">Опыт службы: <strong>${state.xp} 📜</strong></p>
-      <p class="tip">Учебная зарисовка для студентов юрфака, не справочник по действующему праву.</p>
-      <button type="button" class="act" data-action="replay" data-primary>Пройти заново</button>
+      <p class="tip">Учебная зарисовка для студентов юрфака, не справочник по действующему праву. Пульт при этом всё ещё тёплый.</p>
+      <button type="button" class="act" data-action="repair" data-primary>Починить пульт</button>
+      <button type="button" class="act quiet" data-action="replay">Пройти заново</button>
     </div>`
 }
 
@@ -349,7 +375,83 @@ function enterPhase(phase) {
     state.chain = [null, null, null]
     state.pool = shuffle(CHAIN.map((item) => item.id))
   }
+  if (phase === 'repair') {
+    state.fixed = []
+    state.repairOrder = shuffle(REPAIR.map((part) => part.id))
+    state.hint = ''
+  }
   render()
+}
+
+function repairView() {
+  const done = new Set(state.fixed)
+  const ready = state.fixed.length === REPAIR.length
+  const next = REPAIR[state.fixed.length]
+  const parts = state.repairOrder
+    .map((id) => REPAIR.find((part) => part.id === id))
+    .map((part) => {
+      const installed = done.has(part.id)
+      return `<button type="button" class="token ${installed ? 'is-right' : ''}" data-action="fix" data-part="${part.id}" ${installed ? 'disabled' : ''}>${installed ? '✓' : ''} ${esc(part.verb)}</button>`
+    })
+    .join('')
+  const screen = ready ? 'ГОТОВ' : next ? `${state.fixed.length}/4` : '—'
+  return `
+    <div class="panel solo">
+      <p class="kicker">После карточки · починка</p>
+      <h1>Собрать пульт</h1>
+      <p class="lede">Адам решает починить его сам: договоров он собрал достаточно. Четыре узла, строго снизу вверх: батарея, провод, лампа, винт.</p>
+      <svg class="remote ${ready ? 'is-live' : ''}" viewBox="0 0 160 86" aria-hidden="true">
+        <rect x="6" y="12" width="148" height="62" rx="14" fill="${ready ? '#d7a85a' : '#8a7048'}" stroke="#6d521f" stroke-width="3"/>
+        <circle cx="46" cy="43" r="16" fill="${done.has('lamp') ? '#7a221c' : '#3a3030'}"/>
+        <circle cx="46" cy="43" r="7" fill="${done.has('lamp') ? '#ffe08a' : '#2a2420'}"/>
+        <rect x="78" y="28" width="58" height="30" rx="6" fill="#1c140e"/>
+        <text x="107" y="48" text-anchor="middle" fill="#e4b15a" font-size="13" font-family="Cormorant Garamond, Georgia, serif">${screen}</text>
+      </svg>
+      <div class="pool ${state.shake ? 'shake' : ''}">${parts}</div>
+      ${state.hint ? `<p class="hint">${esc(state.hint)}</p>` : ''}
+      <button type="button" class="act" data-action="choose" data-primary ${ready ? '' : 'disabled'}>Выбрать, где жить</button>
+    </div>`
+}
+
+function chooseView() {
+  const buttons = HOMES.map(
+    (home) => `
+      <button type="button" class="choice" data-action="home" data-epoch="${home.epoch}">
+        <strong>${esc(home.title)}</strong>
+        <span>${esc(home.text)}</span>
+      </button>`,
+  ).join('')
+  return `
+    <div class="panel solo">
+      <p class="kicker">Пульт слушается</p>
+      <h1>Где Адаму жить</h1>
+      <p class="lede">Впервые год можно не ловить, а выбрать. Три Минска, одна жизнь.</p>
+      <div class="choices">${buttons}</div>
+    </div>`
+}
+
+function stayView() {
+  const home = state.home
+  return `
+    <div class="panel solo">
+      <p class="kicker">Кажется, получилось</p>
+      <h1>Минск, ${home.year}</h1>
+      <p class="lede">Табло ровное. ${esc(home.title.split(', ')[1] || home.title)} стоит на месте. Пульт больше не рвёт дату. Можно остаться.</p>
+      <button type="button" class="act" data-action="stay" data-primary>Остаться здесь</button>
+    </div>`
+}
+
+function caveView() {
+  return `
+    <div class="panel solo">
+      <p class="kicker">Ошибка в квалификации</p>
+      <h1>Адам юрист, а не учёный</h1>
+      <p class="lede">Всё было хорошо. Год держался, город стоял. Но пульт чинил юрист: схему он собрал как договор, по пунктам и с верой в порядок. Контакт этого не пережил.</p>
+      <p class="lede">Пульт глючит так сильно, что цифры срываются с табло. Адама выбрасывает туда, где ещё нет ни Минска, ни кодексов.</p>
+      <p class="cave-year">≈ 40 000 до н. э.</p>
+      <p class="tip">Пещера. Костёр. Портфель с гербовой бумагой. Свидетелей нет, зато есть мамонт.</p>
+      <button type="button" class="act" data-action="replay" data-primary>Пройти заново</button>
+    </div>`
 }
 
 function burstKind(kind) {
@@ -462,10 +564,81 @@ function replay() {
   state.xp = 0
   state.step = 0
   state.busy = false
+  state.fixed = []
+  state.home = null
+  state.cave = false
+  document.body.classList.remove('glitching')
   ui.xp.textContent = '0'
   setMood('neutral', 0)
+  scene.setCave(false)
   applyEpoch(0)
   enterPhase('title')
+}
+
+function onFix(id) {
+  const next = REPAIR[state.fixed.length]
+  if (!next || state.fixed.includes(id)) return
+  if (id !== next.id) {
+    state.shake = true
+    state.hint = 'Не тот узел. Снизу вверх: батарея, провод, лампа, винт.'
+    audio.play('wrong')
+    setMood('think', 1)
+    render()
+    state.shake = false
+    return
+  }
+  state.fixed.push(id)
+  state.hint = ''
+  audio.play(id === 'lamp' ? 'notify' : 'ui')
+  if (state.fixed.length === REPAIR.length) {
+    audio.play('correct')
+    setMood('smile', 1.6)
+  }
+  render()
+}
+
+function onHome(index) {
+  const home = HOMES.find((item) => item.epoch === index)
+  if (!home || state.busy) return
+  state.home = home
+  state.busy = true
+  audio.play('teleport')
+  effects.flash()
+  applyEpoch(index)
+  setMood('smile', 2)
+  window.setTimeout(() => {
+    state.busy = false
+    enterPhase('stay')
+  }, reduce ? 180 : 880)
+}
+
+function showCave() {
+  state.cave = true
+  document.body.dataset.epoch = '4'
+  ui.year.textContent = '40 000'
+  ui.place.textContent = 'до н. э.'
+  ui.role.textContent = 'Юрист без кодекса'
+  city.setAttribute('aria-label', 'Пещера задолго до Минска')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#1a100c')
+  ui.portrait.className = 'portrait costume-4 mood-surprise'
+  scene.setCave(true)
+}
+
+function onStay() {
+  if (state.busy) return
+  state.busy = true
+  audio.play('teleport')
+  effects.flash()
+  document.body.classList.add('glitching')
+  setMood('surprise', 0)
+  window.setTimeout(() => audio.play('wrong'), 160)
+  window.setTimeout(() => audio.play('oy'), 340)
+  window.setTimeout(() => {
+    document.body.classList.remove('glitching')
+    showCave()
+    state.busy = false
+    enterPhase('cave')
+  }, reduce ? 180 : 760)
 }
 
 function closeTalk(finished) {
@@ -595,6 +768,12 @@ desk.addEventListener('click', (event) => {
   } else if (action === 'place') onPlace(target.dataset.id)
   else if (action === 'unplace') onUnplace(Number(target.dataset.i))
   else if (action === 'check') onCheck(target)
+  else if (action === 'repair') enterPhase('repair')
+  else if (action === 'fix') onFix(target.dataset.part)
+  else if (action === 'choose') {
+    if (state.fixed.length === REPAIR.length) enterPhase('choose')
+  } else if (action === 'home') onHome(Number(target.dataset.epoch))
+  else if (action === 'stay') onStay()
   else if (action === 'replay') replay()
 })
 
@@ -726,4 +905,4 @@ enterPhase('title')
 bootVideo()
 requestAnimationFrame(frame)
 
-if (import.meta.env.DEV) window.__minsk = { scene, applyEpoch, openTalk }
+if (import.meta.env.DEV) window.__minsk = { scene, applyEpoch, enterPhase, openTalk }

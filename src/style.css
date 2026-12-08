@@ -27,6 +27,18 @@ body[data-epoch="2"] {
   --line: rgba(90, 30, 20, 0.14);
 }
 
+body[data-epoch="4"] {
+  --desk-top: #3a2418;
+  --desk-bot: #1a100c;
+  --paper: #f3e0c4;
+  --ink: #1c140e;
+  --muted: #e2c7a4;
+  --accent: #c45a1a;
+  --accent-ink: #7a3010;
+  --gold: #ffb15a;
+  --line: rgba(255, 180, 80, 0.2);
+}
+
 body[data-epoch="3"] {
   --desk-top: #e4ddd0;
   --desk-bot: #c9c0b2;
@@ -119,11 +131,13 @@ body.warping #epoch-video { opacity: 0; transition-duration: 0.35s; }
 }
 body[data-epoch="2"] .portrait { background: radial-gradient(circle at 50% 30%, #f0e2c8, #c0aa8c 70%, #7d6a52); }
 body[data-epoch="3"] .portrait { background: radial-gradient(circle at 50% 30%, #e7f2f4, #b7c9d4 72%, #6d8494); }
+body[data-epoch="4"] .portrait { background: radial-gradient(circle at 50% 30%, #f0c48a, #8a5a32 70%, #3a2418); }
 .portrait svg { width: 148%; height: 148%; margin: -16% 0 0 -24%; display: block; }
 .portrait .opt { display: none; }
 .portrait.costume-1 .wear-1,
 .portrait.costume-2 .wear-2,
 .portrait.costume-3 .wear-3,
+.portrait.costume-4 .wear-4,
 .portrait.costume-1 .burns,
 .portrait.costume-1 .extra-1,
 .portrait.costume-2 .extra-2,
@@ -384,6 +398,31 @@ body[data-epoch="3"] .bar { background: rgba(20, 30, 40, 0.12); }
 .act:hover { filter: brightness(1.05); }
 .act:active { transform: translateY(3px); box-shadow: 0 3px 0 var(--accent-ink); }
 .act:disabled { opacity: 0.45; cursor: default; transform: none; }
+.act.quiet {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.choice strong { display: block; font-size: 1rem; }
+.choice span { display: block; margin-top: 0.2rem; font-size: 0.86rem; opacity: 0.9; }
+.cave-year {
+  margin: 0.2rem 0 0.4rem;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 0.95;
+  color: var(--gold);
+}
+body.glitching #stage,
+body.glitching #desk {
+  animation: glitch 0.08s steps(2, end) infinite;
+}
+@keyframes glitch {
+  0% { transform: translate(0, 0); }
+  30% { transform: translate(-7px, 2px); filter: hue-rotate(50deg); }
+  60% { transform: translate(6px, -3px); }
+  100% { transform: translate(-2px, 1px); }
+}
 
 .choices, .slots, .pool { display: grid; gap: 0.45rem; }
 .choices { margin-bottom: 0.6rem; }
