@@ -1,4 +1,5 @@
 export function createAudio() {
+  const mobile = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
   const engine = {
     ctx: null,
     master: null,
@@ -10,6 +11,11 @@ export function createAudio() {
     timers: [],
     last: {},
     dead: false,
+    mobile,
+    level: mobile ? 1.7 : 0.9,
+    boost: mobile ? 1.75 : 1,
+    needsBed: false,
+    queued: null,
   }
 
   try {
@@ -25,21 +31,74 @@ export function createAudio() {
       engine.dead = true
       return
     }
-    const ctx = new Ctx()
+    let ctx
+    try {
+      ctx = new Ctx({ latencyHint: 'interactive' })
+    } catch {
+      ctx = new Ctx()
+    }
     const master = ctx.createGain()
-    master.gain.value = engine.muted ? 0 : 0.9
-    master.connect(ctx.destination)
+    master.gain.value = engine.muted ? 0 : engine.level
+    const comp = ctx.createDynamicsCompressor()
+    comp.threshold.value = -16
+    comp.knee.value = 18
+    comp.ratio.value = 2.4
+    comp.attack.value = 0.003
+    comp.release.value = 0.18
+    master.connect(comp)
+    comp.connect(ctx.destination)
     const ambient = ctx.createGain()
     ambient.gain.value = 1
     ambient.connect(master)
     engine.ctx = ctx
     engine.master = master
     engine.ambient = ambient
-    applyEpoch()
+    ctx.onstatechange = () => wake()
+  }
+
+  function prime() {
+    const ctx = engine.ctx
+    if (!ctx) return
+    try {
+      const buffer = ctx.createBuffer(1, 8, ctx.sampleRate)
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+      src.connect(ctx.destination)
+      src.start(0)
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      gain.gain.value = 0.0008
+      osc.frequency.value = 440
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.03)
+    } catch {
+      /* the session is already open */
+    }
+  }
+
+  function wake() {
+    const ctx = engine.ctx
+    if (!ctx || ctx.state !== 'running' || engine.waking) return
+    engine.waking = true
+    try {
+      if (engine.needsBed || !engine.bed) startEpochBed()
+      if (engine.queued) {
+        const job = engine.queued
+        engine.queued = null
+        play(job.name, job.gain)
+      }
+    } finally {
+      engine.waking = false
+    }
   }
 
   function resume() {
-    if (engine.ctx?.state === 'suspended') engine.ctx.resume()
+    const ctx = engine.ctx
+    if (!ctx || ctx.state === 'running') return
+    prime()
+    ctx.resume().then(wake).catch(() => {})
   }
 
   function envGain(t, attack, peak, release) {
@@ -90,7 +149,19 @@ export function createAudio() {
 
   function play(name, gain = 1) {
     if (engine.dead || engine.muted || !engine.ctx) return
-    resume()
+    if (engine.ctx.state !== 'running') {
+      engine.queued = { name, gain }
+      resume()
+      return
+    }
+    try {
+      playNow(name, gain * engine.boost)
+    } catch {
+      /* a single envelope must not mute the rest of the page */
+    }
+  }
+
+  function playNow(name, gain = 1) {
     const now = performance.now()
     const gap = { hoof: 120, engine: 180, bell: 400, horn: 250, notify: 300, neigh: 280, meow: 220, bark: 180, trolley: 260, ring: 160, oy: 200 }[name] || 0
     if (gap && engine.last[name] && now - engine.last[name] < gap) return
@@ -296,6 +367,15 @@ export function createAudio() {
     src.connect(filter)
     filter.connect(gain)
     gain.connect(engine.ambient)
+    const mid = engine.ctx.createBiquadFilter()
+    mid.type = 'bandpass'
+    mid.frequency.value = 880
+    mid.Q.value = 0.7
+    const midGain = engine.ctx.createGain()
+    midGain.gain.value = profile.noiseGain * (engine.mobile ? 2.4 : 0.35)
+    src.connect(mid)
+    mid.connect(midGain)
+    midGain.connect(engine.ambient)
     src.start()
     engine.bed = { src, filter, gain }
 
@@ -316,8 +396,12 @@ export function createAudio() {
     }
   }
 
-  function applyEpoch() {
-    if (!engine.ctx) return
+  function startEpochBed() {
+    if (!engine.ctx || engine.ctx.state !== 'running') {
+      engine.needsBed = true
+      return
+    }
+    engine.needsBed = false
     stopBed()
     const profiles = [
       { noise: 480, noiseGain: 0.045, osc: null, every: ['bell', 13000, 0.7] },
@@ -364,9 +448,15 @@ export function createAudio() {
     get muted() {
       return engine.muted
     },
+    get started() {
+      return !!engine.ctx
+    },
     unlock() {
+      const first = !engine.ctx
       ensure()
+      if (first && !engine.muted && !engine.queued) engine.queued = { name: 'ui', gain: 1.3 }
       resume()
+      if (engine.ctx?.state === 'running') wake()
     },
     toggleMute() {
       engine.muted = !engine.muted
@@ -379,13 +469,13 @@ export function createAudio() {
         const t = engine.ctx.currentTime
         engine.master.gain.cancelScheduledValues(t)
         engine.master.gain.setValueAtTime(engine.master.gain.value, t)
-        engine.master.gain.linearRampToValueAtTime(engine.muted ? 0 : 0.9, t + 0.05)
+        engine.master.gain.linearRampToValueAtTime(engine.muted ? 0 : engine.level, t + 0.05)
       }
       return engine.muted
     },
     setEpoch(index) {
       engine.epoch = index
-      if (engine.ctx) applyEpoch()
+      if (engine.ctx) startEpochBed()
     },
     play,
   }

@@ -693,13 +693,27 @@ function bootVideo() {
   video.addEventListener('loadeddata', () => {
     document.body.classList.add('has-video')
     scene.setVideo(true)
-    if (!reduce) video.play().catch(() => {})
+    if (!reduce && audio.started && document.body.dataset.epoch === '1') video.play().catch(() => {})
   })
   video.muted = true
   video.loop = true
   video.playsInline = true
   tryNext()
 }
+
+function armAudio() {
+  audio.unlock()
+  const video = document.querySelector('#epoch-video')
+  if (!video || reduce || !document.body.classList.contains('has-video')) return
+  if (document.body.dataset.epoch === '1') video.play().catch(() => {})
+}
+
+document.addEventListener('pointerdown', armAudio, { capture: true })
+document.addEventListener('touchstart', armAudio, { capture: true })
+document.addEventListener('click', armAudio, { capture: true })
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') audio.unlock()
+})
 
 paintMute()
 applyEpoch(0)
